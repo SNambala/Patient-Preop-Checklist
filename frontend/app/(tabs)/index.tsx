@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter, useFocusEffect } from 'expo-router';
 
 const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -26,6 +27,7 @@ interface Patient {
 }
 
 export default function PatientListScreen() {
+  const router = useRouter();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [filteredPatients, setFilteredPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,9 +35,11 @@ export default function PatientListScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
 
-  useEffect(() => {
-    fetchPatients();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchPatients();
+    }, [])
+  );
 
   useEffect(() => {
     filterPatients();
@@ -92,7 +96,12 @@ export default function PatientListScreen() {
   };
 
   const renderPatientCard = ({ item }: { item: Patient }) => (
-    <View style={styles.card}>
+    <TouchableOpacity
+      testID={`patient-card-${item.id}`}
+      style={styles.card}
+      onPress={() => router.push(`/patient/${item.id}`)}
+      activeOpacity={0.7}
+    >
       <View style={styles.cardHeader}>
         <View style={styles.patientInfo}>
           <Text style={styles.patientName}>{item.name}</Text>
@@ -104,17 +113,20 @@ export default function PatientListScreen() {
           <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
         </View>
       </View>
-      {item.procedure_type && (
+      {item.procedure_type ? (
         <Text style={styles.procedure}>
           <Ionicons name="medical" size={14} color="#666" /> {item.procedure_type}
         </Text>
-      )}
-      {item.surgery_date && (
+      ) : null}
+      {item.surgery_date ? (
         <Text style={styles.date}>
           <Ionicons name="calendar" size={14} color="#666" /> {item.surgery_date}
         </Text>
-      )}
-    </View>
+      ) : null}
+      <View style={styles.cardArrow}>
+        <Ionicons name="chevron-forward" size={20} color="#CCC" />
+      </View>
+    </TouchableOpacity>
   );
 
   if (loading) {
@@ -292,5 +304,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#999',
     marginTop: 16,
+  },
+  cardArrow: {
+    position: 'absolute',
+    right: 16,
+    top: '50%',
+    marginTop: -10,
   },
 });
