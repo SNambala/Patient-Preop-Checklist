@@ -216,6 +216,20 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
 
+async def create_notification(notif_type: str, title: str, message: str, patient_id: str = "", patient_name: str = ""):
+    notif = {
+        "id": str(uuid.uuid4()),
+        "type": notif_type,
+        "title": title,
+        "message": message,
+        "patient_id": patient_id,
+        "patient_name": patient_name,
+        "read": False,
+        "created_at": datetime.utcnow(),
+    }
+    await db.notifications.insert_one(notif)
+    return notif
+
 # ============= AUTH ROUTES =============
 
 @api_router.post("/auth/register", response_model=UserResponse)
@@ -267,6 +281,21 @@ async def create_patient(patient: PatientCreate):
     patient_dict["updated_at"] = datetime.utcnow()
     
     await db.patients.insert_one(patient_dict)
+    
+    # Notification: new patient added
+    await create_notification(
+        "new_patient", "New Patient Added",
+        f"{patient.name} (MRN: {patient.mrn}) has been added",
+        patient_dict["id"], patient.name
+    )
+    # Notification: surgery date scheduled
+    if patient.surgery_date:
+        await create_notification(
+            "surgery_scheduled", "Surgery Scheduled",
+            f"Surgery for {patient.name} scheduled on {patient.surgery_date}",
+            patient_dict["id"], patient.name
+        )
+    
     return Patient(**patient_dict)
 
 @api_router.get("/patients", response_model=List[Patient])
@@ -304,13 +333,33 @@ async def update_patient(patient_id: str, updates: PatientUpdate):
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
     
+    old_status = patient.get("status", "")
+    old_surgery_date = patient.get("surgery_date", "")
+    patient_name = patient.get("name", "Unknown")
+    
     update_dict = {k: v for k, v in updates.dict().items() if v is not None}
     update_dict["updated_at"] = datetime.utcnow()
     
-    await db.patients.update_one(
-        {"id": patient_id},
-        {"$set": update_dict}
-    )
+    await db.patients.update_one({"id": patient_id}, {"$set": update_dict})
+    
+    # Notification: status change
+    new_status = update_dict.get("status")
+    if new_status and new_status != old_status:
+        await create_notification(
+            "status_change", "Status Changed",
+            f"{patient_name} status: {old_status} → {new_status}",
+            patient_id, patient_name
+        )
+    
+    # Notification: surgery date changed
+    new_surgery_date = update_dict.get("surgery_date")
+    if new_surgery_date and new_surgery_date != old_surgery_date:
+        action = "rescheduled" if old_surgery_date else "scheduled"
+        await create_notification(
+            "surgery_scheduled", f"Surgery {action.title()}",
+            f"Surgery for {patient_name} {action} to {new_surgery_date}",
+            patient_id, patient_name
+        )
     
     updated_patient = await db.patients.find_one({"id": patient_id})
     return Patient(**updated_patient)
@@ -336,6 +385,33 @@ async def add_document(patient_id: str, document: Document):
     )
     
     return {"message": "Document added successfully"}
+
+# ============= NOTIFICATION ROUTES =============
+
+@api_router.get("/notifications")
+async def get_notifications(limit: int = 50):
+    notifs = await db.notifications.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+    return notifs
+
+@api_router.get("/notifications/unread")
+async def get_unread_notifications():
+    notifs = await db.notifications.find({"read": False}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return notifs
+
+@api_router.get("/notifications/unread/count")
+async def get_unread_count():
+    count = await db.notifications.count_documents({"read": False})
+    return {"count": count}
+
+@api_router.put("/notifications/{notif_id}/read")
+async def mark_notification_read(notif_id: str):
+    await db.notifications.update_one({"id": notif_id}, {"$set": {"read": True}})
+    return {"message": "Marked as read"}
+
+@api_router.put("/notifications/read-all")
+async def mark_all_read():
+    await db.notifications.update_many({"read": False}, {"$set": {"read": True}})
+    return {"message": "All marked as read"}
 
 # Include the router in the main app
 app.include_router(api_router)
