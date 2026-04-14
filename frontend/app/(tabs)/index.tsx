@@ -39,6 +39,7 @@ export default function PatientListScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [lastSync, setLastSync] = useState<Date>(new Date());
+  const [updatedIds, setUpdatedIds] = useState<Set<string>>(new Set());
   const intervalRef = useRef<any>(null);
 
   // Auto-sync: poll every 10 seconds for team data sync
@@ -68,9 +69,12 @@ export default function PatientListScreen() {
 
   const fetchPatients = async () => {
     try {
-      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients`);
-      const data = await response.json();
-      setPatients(data);
+      const [patientsRes, updatedRes] = await Promise.all([
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients`),
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/notifications/updated-patients`),
+      ]);
+      setPatients(await patientsRes.json());
+      setUpdatedIds(new Set(await updatedRes.json()));
       setLastSync(new Date());
     } catch (error) {
       console.error('Error fetching patients:', error);
@@ -83,9 +87,12 @@ export default function PatientListScreen() {
 
   const fetchPatientsSilent = async () => {
     try {
-      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients`);
-      const data = await response.json();
-      setPatients(data);
+      const [patientsRes, updatedRes] = await Promise.all([
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients`),
+        fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/notifications/updated-patients`),
+      ]);
+      setPatients(await patientsRes.json());
+      setUpdatedIds(new Set(await updatedRes.json()));
       setLastSync(new Date());
     } catch (error) {
       // Silent fail for background sync
@@ -137,7 +144,14 @@ export default function PatientListScreen() {
     >
       <View style={styles.cardHeader}>
         <View style={styles.patientInfo}>
-          <Text style={styles.patientName}>{item.name}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.patientName}>{item.name}</Text>
+            {updatedIds.has(item.id) && (
+              <View style={styles.updatedBell}>
+                <Ionicons name="notifications" size={16} color="#FF3B30" />
+              </View>
+            )}
+          </View>
           <Text style={styles.patientMeta}>
             {item.age} yrs • {item.gender} • MRN: {item.mrn}
           </Text>
@@ -358,6 +372,14 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '600',
     color: '#333',
+    marginBottom: 4,
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  updatedBell: {
     marginBottom: 4,
   },
   patientMeta: {

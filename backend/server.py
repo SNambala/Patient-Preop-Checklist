@@ -403,6 +403,16 @@ async def get_unread_count():
     count = await db.notifications.count_documents({"read": False})
     return {"count": count}
 
+@api_router.get("/notifications/updated-patients")
+async def get_updated_patient_ids():
+    """Returns list of patient IDs that have unread notifications."""
+    pipeline = [
+        {"$match": {"read": False}},
+        {"$group": {"_id": "$patient_id"}},
+    ]
+    results = await db.notifications.aggregate(pipeline).to_list(1000)
+    return [r["_id"] for r in results if r["_id"]]
+
 @api_router.put("/notifications/{notif_id}/read")
 async def mark_notification_read(notif_id: str):
     await db.notifications.update_one({"id": notif_id}, {"$set": {"read": True}})
