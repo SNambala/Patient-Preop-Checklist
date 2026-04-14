@@ -79,6 +79,19 @@ class BloodWork(BaseModel):
     homocysteine: Optional[str] = ""
     ldl: Optional[str] = ""
 
+class Investigations(BaseModel):
+    echocardiogram: bool = False
+    echo_ef: Optional[int] = None  # 25-50 in increments of 5
+    mr: bool = False  # Mitral Regurgitation
+    cxr: bool = False
+    ct_scan: bool = False
+    pft: bool = False
+
+class ProcedurePlanned(BaseModel):
+    procedure_description: Optional[str] = ""
+    valve_choice: Optional[str] = ""
+    robotics: bool = False
+
 class PatientCreate(BaseModel):
     # Basic Info
     name: str
@@ -95,6 +108,12 @@ class PatientCreate(BaseModel):
     bsa: Optional[float] = None
     gfr: Optional[float] = None
 
+    # Vitals
+    blood_pressure: Optional[str] = ""
+    heart_rate: Optional[str] = ""
+    temperature: Optional[str] = ""
+    room_sao2: Optional[str] = ""
+
     # Medical History Checklist
     medical_history: MedicalHistoryChecklist = MedicalHistoryChecklist()
     previous_surgeries: Optional[str] = ""
@@ -104,18 +123,20 @@ class PatientCreate(BaseModel):
     medication_checklist: MedicationChecklist = MedicationChecklist()
     medications: List[Medication] = []
 
-    # Pre-op Tests
-    blood_pressure: Optional[str] = ""
-    heart_rate: Optional[str] = ""
-    temperature: Optional[str] = ""
-    room_sao2: Optional[str] = ""
+    # Blood Work
     blood_work: BloodWork = BloodWork()
-    imaging_notes: Optional[str] = ""
+
+    # Investigations
+    investigations: Investigations = Investigations()
+
+    # Procedure Planned
+    procedure_planned: ProcedurePlanned = ProcedurePlanned()
 
     # Surgery Info
     surgery_date: Optional[str] = None
     procedure_type: Optional[str] = ""
     surgeon_name: Optional[str] = ""
+    imaging_notes: Optional[str] = ""
 
     # Status
     status: str = "pending"
@@ -133,20 +154,22 @@ class PatientUpdate(BaseModel):
     weight_kg: Optional[float] = None
     bsa: Optional[float] = None
     gfr: Optional[float] = None
+    blood_pressure: Optional[str] = None
+    heart_rate: Optional[str] = None
+    temperature: Optional[str] = None
+    room_sao2: Optional[str] = None
     medical_history: Optional[MedicalHistoryChecklist] = None
     previous_surgeries: Optional[str] = None
     allergies: Optional[str] = None
     medication_checklist: Optional[MedicationChecklist] = None
     medications: Optional[List[Medication]] = None
-    blood_pressure: Optional[str] = None
-    heart_rate: Optional[str] = None
-    temperature: Optional[str] = None
-    room_sao2: Optional[str] = None
     blood_work: Optional[BloodWork] = None
-    imaging_notes: Optional[str] = None
+    investigations: Optional[Investigations] = None
+    procedure_planned: Optional[ProcedurePlanned] = None
     surgery_date: Optional[str] = None
     procedure_type: Optional[str] = None
     surgeon_name: Optional[str] = None
+    imaging_notes: Optional[str] = None
     status: Optional[str] = None
     notes: Optional[str] = None
 
@@ -163,20 +186,22 @@ class Patient(BaseModel):
     weight_kg: Optional[float] = None
     bsa: Optional[float] = None
     gfr: Optional[float] = None
+    blood_pressure: str = ""
+    heart_rate: str = ""
+    temperature: str = ""
+    room_sao2: str = ""
     medical_history: MedicalHistoryChecklist = MedicalHistoryChecklist()
     previous_surgeries: str = ""
     allergies: str = ""
     medication_checklist: MedicationChecklist = MedicationChecklist()
     medications: List[Medication] = []
-    blood_pressure: str = ""
-    heart_rate: str = ""
-    temperature: str = ""
-    room_sao2: str = ""
     blood_work: BloodWork = BloodWork()
-    imaging_notes: str = ""
+    investigations: Investigations = Investigations()
+    procedure_planned: ProcedurePlanned = ProcedurePlanned()
     surgery_date: Optional[str] = None
     procedure_type: str = ""
     surgeon_name: str = ""
+    imaging_notes: str = ""
     status: str = "pending"
     notes: str = ""
     documents: List[Document] = []

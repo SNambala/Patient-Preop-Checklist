@@ -8,546 +8,355 @@ import { Ionicons } from '@expo/vector-icons';
 
 const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
-const MEDICAL_CONDITIONS = [
-  { key: 'hypertension', label: 'Hypertension' },
-  { key: 'diabetes', label: 'Diabetes' },
-  { key: 'smoking', label: 'Smoking' },
-  { key: 'stroke', label: 'Stroke' },
-  { key: 'pci', label: 'PCI' },
-  { key: 'rib_fracture', label: 'Rib Fracture' },
+const MED_CONDS = [
+  { key: 'hypertension', label: 'Hypertension' }, { key: 'diabetes', label: 'Diabetes' },
+  { key: 'smoking', label: 'Smoking' }, { key: 'stroke', label: 'Stroke' },
+  { key: 'pci', label: 'PCI' }, { key: 'rib_fracture', label: 'Rib Fracture' },
   { key: 'renal_failure', label: 'Renal Failure' },
 ];
-
-const MEDICATION_OPTIONS = [
-  { key: 'beta_blocker', label: 'Beta Blocker' },
-  { key: 'ace_inhibitor', label: 'ACE Inhibitor' },
-  { key: 'anticoagulation', label: 'Anticoagulation' },
-  { key: 'clopidogrel_ticagrelor', label: 'Clopidogrel / Ticagrelor' },
+const MED_OPTS = [
+  { key: 'beta_blocker', label: 'Beta Blocker' }, { key: 'ace_inhibitor', label: 'ACE Inhibitor' },
+  { key: 'anticoagulation', label: 'Anticoagulation' }, { key: 'clopidogrel_ticagrelor', label: 'Clopidogrel / Ticagrelor' },
 ];
-
-const BLOOD_WORK_FIELDS = [
-  { key: 'blood_urea', label: 'Blood Urea', unit: 'mg/dL' },
-  { key: 'serum_creatinine', label: 'Serum Creatinine', unit: 'mg/dL' },
-  { key: 'hb', label: 'Hb (Hemoglobin)', unit: 'g/dL' },
-  { key: 'hba1c', label: 'HbA1C', unit: '%' },
-  { key: 'homocysteine', label: 'Homocysteine', unit: 'µmol/L' },
-  { key: 'ldl', label: 'LDL', unit: 'mg/dL' },
+const BW_FIELDS = [
+  { key: 'blood_urea', label: 'Blood Urea', u: 'mg/dL' }, { key: 'serum_creatinine', label: 'Serum Creatinine', u: 'mg/dL' },
+  { key: 'hb', label: 'Hb', u: 'g/dL' }, { key: 'hba1c', label: 'HbA1C', u: '%' },
+  { key: 'homocysteine', label: 'Homocysteine', u: 'µmol/L' }, { key: 'ldl', label: 'LDL', u: 'mg/dL' },
 ];
+const INV_ITEMS = [
+  { key: 'echocardiogram', label: 'Echocardiogram' }, { key: 'cxr', label: 'CXR' },
+  { key: 'ct_scan', label: 'CT Scan' }, { key: 'pft', label: 'PFT' },
+];
+const EF_VALS = [25, 30, 35, 40, 45, 50];
 
-function calculateGFR(age: number, weightKg: number, creatinine: number, isFemale: boolean): number {
-  if (!age || !weightKg || !creatinine || creatinine <= 0) return 0;
-  let gfr = ((140 - age) * weightKg) / (72 * creatinine);
-  if (isFemale) gfr *= 0.85;
-  return Math.round(gfr * 10) / 10;
-}
-
-function calculateBSA(heightCm: number, weightKg: number): number {
-  if (!heightCm || !weightKg) return 0;
-  return Math.round(0.007184 * Math.pow(heightCm, 0.725) * Math.pow(weightKg, 0.425) * 100) / 100;
-}
-
-function feetInchesToCm(feet: number, inches: number): number {
-  return (feet * 12 + inches) * 2.54;
-}
-
-function generateDateOptions() {
-  const dates = [];
-  const today = new Date();
-  for (let i = 0; i < 30; i++) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    dates.push(d.toISOString().split('T')[0]);
-  }
-  return dates;
-}
-
-interface Patient {
-  id: string; name: string; age: number; gender: string; contact: string; email?: string; mrn: string;
-  height_feet?: number; height_inches?: number; weight_kg?: number; bsa?: number; gfr?: number;
-  medical_history: Record<string, boolean>;
-  previous_surgeries: string; allergies: string;
-  medication_checklist: Record<string, any>;
-  medications: any[];
-  blood_pressure: string; heart_rate: string; temperature: string; room_sao2: string;
-  blood_work: Record<string, string>;
-  imaging_notes: string; surgery_date?: string; procedure_type: string; surgeon_name: string;
-  status: string; notes: string; documents: any[];
-}
+function calcGFR(age: number, wt: number, cr: number, f: boolean) { if(!age||!wt||!cr||cr<=0)return 0; let g=((140-age)*wt)/(72*cr); if(f)g*=0.85; return Math.round(g*10)/10; }
+function calcBSA(cm: number, kg: number) { if(!cm||!kg)return 0; return Math.round(0.007184*Math.pow(cm,0.725)*Math.pow(kg,0.425)*100)/100; }
+function ftCm(ft: number, inch: number) { return (ft*12+inch)*2.54; }
+function genDates() { const d=[]; const t=new Date(); for(let i=0;i<30;i++){const x=new Date(t);x.setDate(t.getDate()-i);d.push(x.toISOString().split('T')[0]);} return d; }
 
 export default function PatientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [pt, setPt] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Edit states
+  const [eStatus, setEStatus] = useState(''); const [eNotes, setENotes] = useState('');
+  const [eBP, setEBP] = useState(''); const [eHR, setEHR] = useState(''); const [eTemp, setETemp] = useState(''); const [eSao2, setESao2] = useState('');
+  const [eMh, setEMh] = useState<any>({}); const [eBw, setEBw] = useState<any>({});
+  const [eMedCk, setEMedCk] = useState<any>({}); const [eClopD, setEClopD] = useState('');
+  const [eHtFt, setEHtFt] = useState(''); const [eHtIn, setEHtIn] = useState(''); const [eWt, setEWt] = useState('');
+  const [eInv, setEInv] = useState<any>({}); const [eProc, setEProc] = useState(''); const [eValve, setEValve] = useState(''); const [eRobot, setERobot] = useState(false);
+  const [showDatePk, setShowDatePk] = useState(false); const [showEfPk, setShowEfPk] = useState(false);
 
-  const [editStatus, setEditStatus] = useState('');
-  const [editNotes, setEditNotes] = useState('');
-  const [editBP, setEditBP] = useState('');
-  const [editHR, setEditHR] = useState('');
-  const [editTemp, setEditTemp] = useState('');
-  const [editSao2, setEditSao2] = useState('');
-  const [editMedHistory, setEditMedHistory] = useState<Record<string, boolean>>({});
-  const [editBloodWork, setEditBloodWork] = useState<Record<string, string>>({});
-  const [editMedChecklist, setEditMedChecklist] = useState<Record<string, any>>({});
-  const [editClopLastDose, setEditClopLastDose] = useState('');
-  const [editHeightFt, setEditHeightFt] = useState('');
-  const [editHeightIn, setEditHeightIn] = useState('');
-  const [editWeight, setEditWeight] = useState('');
-  const [showDatePicker, setShowDatePicker] = useState(false);
+  useEffect(() => { fetchPt(); }, [id]);
 
-  useEffect(() => { fetchPatient(); }, [id]);
-
-  const fetchPatient = async () => {
+  const fetchPt = async () => {
     try {
-      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`);
-      if (!response.ok) throw new Error('Patient not found');
-      const data = await response.json();
-      setPatient(data);
-      setEditStatus(data.status);
-      setEditNotes(data.notes || '');
-      setEditBP(data.blood_pressure || '');
-      setEditHR(data.heart_rate || '');
-      setEditTemp(data.temperature || '');
-      setEditSao2(data.room_sao2 || '');
-      setEditMedHistory(data.medical_history || {});
-      setEditBloodWork(data.blood_work || {});
-      setEditMedChecklist(data.medication_checklist || {});
-      setEditClopLastDose(data.medication_checklist?.clopidogrel_last_dose || '');
-      setEditHeightFt(data.height_feet ? String(data.height_feet) : '');
-      setEditHeightIn(data.height_inches ? String(data.height_inches) : '');
-      setEditWeight(data.weight_kg ? String(data.weight_kg) : '');
-    } catch (error) {
-      Alert.alert('Error', 'Failed to load patient data');
-      router.back();
-    } finally {
-      setLoading(false);
-    }
+      const r = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`);
+      if (!r.ok) throw new Error();
+      const d = await r.json(); setPt(d);
+      setEStatus(d.status); setENotes(d.notes||'');
+      setEBP(d.blood_pressure||''); setEHR(d.heart_rate||''); setETemp(d.temperature||''); setESao2(d.room_sao2||'');
+      setEMh(d.medical_history||{}); setEBw(d.blood_work||{});
+      setEMedCk(d.medication_checklist||{}); setEClopD(d.medication_checklist?.clopidogrel_last_dose||'');
+      setEHtFt(d.height_feet?String(d.height_feet):''); setEHtIn(d.height_inches?String(d.height_inches):''); setEWt(d.weight_kg?String(d.weight_kg):'');
+      setEInv(d.investigations||{}); setEProc(d.procedure_planned?.procedure_description||d.procedure_type||'');
+      setEValve(d.procedure_planned?.valve_choice||''); setERobot(d.procedure_planned?.robotics||false);
+    } catch { Alert.alert('Error','Failed to load'); router.back(); } finally { setLoading(false); }
   };
 
-  const computedBSA = () => {
-    const ft = parseInt(editHeightFt) || patient?.height_feet || 0;
-    const inch = parseInt(editHeightIn) || patient?.height_inches || 0;
-    const wt = parseFloat(editWeight) || patient?.weight_kg || 0;
-    return calculateBSA(feetInchesToCm(ft, inch), wt);
-  };
-
-  const computedGFR = () => {
-    if (!patient) return 0;
-    const wt = parseFloat(editWeight) || patient.weight_kg || 0;
-    const cr = parseFloat(editBloodWork.serum_creatinine || patient.blood_work?.serum_creatinine) || 0;
-    return calculateGFR(patient.age, wt, cr, patient.gender === 'Female');
-  };
+  const cBSA = () => calcBSA(ftCm(parseInt(eHtFt)||pt?.height_feet||0, parseInt(eHtIn)||pt?.height_inches||0), parseFloat(eWt)||pt?.weight_kg||0);
+  const cGFR = () => pt ? calcGFR(pt.age, parseFloat(eWt)||pt.weight_kg||0, parseFloat(eBw.serum_creatinine||pt.blood_work?.serum_creatinine)||0, pt.gender==='Female') : 0;
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const bsaVal = computedBSA();
-      const gfrVal = computedGFR();
-      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+      const r = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`, { method:'PUT', headers:{'Content-Type':'application/json'},
         body: JSON.stringify({
-          status: editStatus, notes: editNotes,
-          blood_pressure: editBP, heart_rate: editHR, temperature: editTemp, room_sao2: editSao2,
-          medical_history: editMedHistory, blood_work: editBloodWork,
-          height_feet: parseInt(editHeightFt) || null,
-          height_inches: parseInt(editHeightIn) || null,
-          weight_kg: parseFloat(editWeight) || null,
-          bsa: bsaVal || null, gfr: gfrVal || null,
-          medication_checklist: { ...editMedChecklist, clopidogrel_last_dose: editClopLastDose || null },
+          status:eStatus, notes:eNotes, blood_pressure:eBP, heart_rate:eHR, temperature:eTemp, room_sao2:eSao2,
+          medical_history:eMh, blood_work:eBw,
+          height_feet:parseInt(eHtFt)||null, height_inches:parseInt(eHtIn)||null, weight_kg:parseFloat(eWt)||null,
+          bsa:cBSA()||null, gfr:cGFR()||null,
+          medication_checklist:{...eMedCk, clopidogrel_last_dose:eClopD||null},
+          investigations:eInv,
+          procedure_planned:{procedure_description:eProc, valve_choice:eValve, robotics:eRobot},
+          procedure_type:eProc,
         }),
       });
-      if (!response.ok) throw new Error('Update failed');
-      const updated = await response.json();
-      setPatient(updated);
-      setEditing(false);
-      Alert.alert('Success', 'Patient updated successfully');
-    } catch (error) {
-      Alert.alert('Error', 'Failed to update patient');
-    } finally {
-      setSaving(false);
-    }
+      if (!r.ok) throw new Error();
+      const u = await r.json(); setPt(u); setEditing(false); Alert.alert('Success','Updated');
+    } catch { Alert.alert('Error','Failed to update'); } finally { setSaving(false); }
   };
 
   const handleDelete = () => {
-    Alert.alert('Delete Patient', 'Are you sure? This action cannot be undone.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
-        try { await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`, { method: 'DELETE' }); router.back(); } catch {} } },
-    ]);
+    Alert.alert('Delete','Are you sure?',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{
+      try{await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`,{method:'DELETE'});router.back();}catch{}}}]);
   };
 
-  const getStatusColor = (s: string) => s === 'pending' ? '#FFA500' : s === 'cleared' ? '#4CAF50' : '#9E9E9E';
+  const stC = (st: string) => st==='pending'?'#FFA500':st==='cleared'?'#4CAF50':'#9E9E9E';
 
-  if (loading) return <View style={styles.loadingContainer}><ActivityIndicator size="large" color="#007AFF" /></View>;
-  if (!patient) return null;
+  if (loading) return <View style={st.center}><ActivityIndicator size="large" color="#007AFF" /></View>;
+  if (!pt) return null;
 
-  const medHistory = patient.medical_history || {};
-  const bloodWork = patient.blood_work || {};
-  const medChecklist = patient.medication_checklist || {};
-  const displayBSA = patient.bsa || computedBSA();
-  const displayGFR = patient.gfr || computedGFR();
+  const mh=pt.medical_history||{}; const bw=pt.blood_work||{}; const mc=pt.medication_checklist||{};
+  const inv=pt.investigations||{}; const pp=pt.procedure_planned||{};
+  const dBSA=pt.bsa||cBSA(); const dGFR=pt.gfr||cGFR();
+
+  const Chk = ({on,red}:{on:boolean;red?:boolean}) => (<View style={[st.cb, on?(red?st.cbRed:st.cbBlue):st.cbGrey]}>{on&&<Ionicons name="checkmark" size={14} color="#FFF"/>}</View>);
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
-      <ScrollView style={styles.scrollView}>
+    <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={st.container}>
+      <ScrollView>
         {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity testID="back-button" style={styles.backButton} onPress={() => router.back()}>
-            <Ionicons name="arrow-back" size={24} color="#FFF" />
-          </TouchableOpacity>
-          <View style={styles.headerContent}>
-            <Text style={styles.headerName}>{patient.name}</Text>
-            <Text style={styles.headerMeta}>{patient.age} yrs  {patient.gender}  MRN: {patient.mrn}</Text>
-            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(patient.status) }]}>
-              <Text style={styles.statusText}>{patient.status.toUpperCase()}</Text>
-            </View>
-          </View>
-          <View style={styles.headerActions}>
-            <TouchableOpacity testID="edit-patient-btn" style={styles.headerActionBtn} onPress={() => setEditing(!editing)}>
-              <Ionicons name={editing ? 'close' : 'create'} size={22} color="#FFF" />
-            </TouchableOpacity>
-            <TouchableOpacity testID="delete-patient-btn" style={styles.headerActionBtn} onPress={handleDelete}>
-              <Ionicons name="trash" size={22} color="#FF6B6B" />
-            </TouchableOpacity>
+        <View style={st.hdr}>
+          <TouchableOpacity testID="back-button" style={st.backBtn} onPress={()=>router.back()}><Ionicons name="arrow-back" size={24} color="#FFF"/></TouchableOpacity>
+          <View style={st.hdrC}><Text style={st.hdrN}>{pt.name}</Text><Text style={st.hdrM}>{pt.age}yrs  {pt.gender}  MRN:{pt.mrn}</Text>
+            <View style={[st.sBadge,{backgroundColor:stC(pt.status)}]}><Text style={st.sText}>{pt.status.toUpperCase()}</Text></View></View>
+          <View style={st.hdrA}>
+            <TouchableOpacity testID="edit-patient-btn" style={st.hdrABtn} onPress={()=>setEditing(!editing)}><Ionicons name={editing?'close':'create'} size={22} color="#FFF"/></TouchableOpacity>
+            <TouchableOpacity testID="delete-patient-btn" style={st.hdrABtn} onPress={handleDelete}><Ionicons name="trash" size={22} color="#FF6B6B"/></TouchableOpacity>
           </View>
         </View>
 
         {/* Contact */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="call" size={18} color="#007AFF" />  Contact</Text>
-          <InfoRow icon="call-outline" label="Phone" value={patient.contact} />
-          {patient.email ? <InfoRow icon="mail-outline" label="Email" value={patient.email} /> : null}
-        </View>
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="call" size={16} color="#007AFF"/>  Contact</Text>
+          <IRow icon="call-outline" l="Phone" v={pt.contact}/>{pt.email?<IRow icon="mail-outline" l="Email" v={pt.email}/>:null}</View>
 
-        {/* Body Measurements */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="body" size={18} color="#007AFF" />  Body Measurements</Text>
-          {editing ? (
-            <View style={styles.rowGap}>
-              <View style={{ width: '30%' }}>
-                <Text style={styles.editLabel}>Ht (ft)</Text>
-                <TextInput style={styles.editInput} value={editHeightFt} onChangeText={setEditHeightFt} keyboardType="numeric" placeholder="5" />
+        {/* Body Measurements + Vitals */}
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="body" size={16} color="#007AFF"/>  Body Measurements & Vitals</Text>
+          {editing?(
+            <>
+              <View style={st.rg}>
+                <View style={{width:'30%'}}><Text style={st.eLbl}>Ht(ft)</Text><TextInput style={st.eInp} value={eHtFt} onChangeText={setEHtFt} keyboardType="numeric"/></View>
+                <View style={{width:'30%'}}><Text style={st.eLbl}>Ht(in)</Text><TextInput style={st.eInp} value={eHtIn} onChangeText={setEHtIn} keyboardType="numeric"/></View>
+                <View style={{width:'35%'}}><Text style={st.eLbl}>Wt(kg)</Text><TextInput style={st.eInp} value={eWt} onChangeText={setEWt} keyboardType="decimal-pad"/></View>
               </View>
-              <View style={{ width: '30%' }}>
-                <Text style={styles.editLabel}>Ht (in)</Text>
-                <TextInput style={styles.editInput} value={editHeightIn} onChangeText={setEditHeightIn} keyboardType="numeric" placeholder="8" />
+              <View style={[st.rg,{marginTop:10}]}>
+                <View style={st.f1}><Text style={st.eLbl}>BP</Text><TextInput style={st.eInp} value={eBP} onChangeText={setEBP}/></View>
+                <View style={st.f1}><Text style={st.eLbl}>HR</Text><TextInput style={st.eInp} value={eHR} onChangeText={setEHR}/></View>
               </View>
-              <View style={{ width: '35%' }}>
-                <Text style={styles.editLabel}>Wt (kg)</Text>
-                <TextInput style={styles.editInput} value={editWeight} onChangeText={setEditWeight} keyboardType="decimal-pad" placeholder="70" />
+              <View style={st.rg}>
+                <View style={st.f1}><Text style={st.eLbl}>Temp</Text><TextInput style={st.eInp} value={eTemp} onChangeText={setETemp}/></View>
+                <View style={st.f1}><Text style={st.eLbl}>SaO2</Text><TextInput style={st.eInp} value={eSao2} onChangeText={setESao2}/></View>
               </View>
-            </View>
-          ) : (
-            <View style={styles.rowGap}>
-              <MeasureCard label="Height" value={patient.height_feet ? `${patient.height_feet}'${patient.height_inches || 0}"` : '--'} />
-              <MeasureCard label="Weight" value={patient.weight_kg ? `${patient.weight_kg} kg` : '--'} />
-              <MeasureCard label="BSA" value={displayBSA ? `${displayBSA} m²` : '--'} />
-              <MeasureCard label="GFR" value={displayGFR ? `${displayGFR}` : '--'} sub="mL/min" />
-            </View>
+            </>
+          ):(
+            <>
+              <View style={st.rg}>
+                <MC l="Height" v={pt.height_feet?`${pt.height_feet}'${pt.height_inches||0}"`:'--'}/>
+                <MC l="Weight" v={pt.weight_kg?`${pt.weight_kg}kg`:'--'}/>
+                <MC l="BSA" v={dBSA?`${dBSA}m²`:'--'}/>
+                <MC l="GFR" v={dGFR?`${dGFR}`:'--'} sub="mL/min"/>
+              </View>
+              <View style={[st.vitR,{marginTop:10}]}>
+                <VC icon="heart" l="BP" v={pt.blood_pressure||'--'} c="#FF6B6B"/>
+                <VC icon="pulse" l="HR" v={pt.heart_rate||'--'} c="#4CAF50"/>
+                <VC icon="thermometer" l="Temp" v={pt.temperature||'--'} c="#FFA500"/>
+                <VC icon="cloud" l="SaO2" v={pt.room_sao2||'--'} c="#2196F3"/>
+              </View>
+            </>
           )}
         </View>
 
-        {/* Medical History - Two Columns */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="clipboard" size={18} color="#007AFF" />  Medical History</Text>
-          {editing ? (
-            <View style={styles.checklistGrid}>
-              {MEDICAL_CONDITIONS.map((c) => (
-                <TouchableOpacity key={c.key} style={styles.checklistItem} onPress={() => setEditMedHistory(p => ({ ...p, [c.key]: !p[c.key] }))}>
-                  <View style={[styles.checkbox, editMedHistory[c.key] ? styles.cbRed : styles.cbGrey]}>
-                    {editMedHistory[c.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                  </View>
-                  <Text style={[styles.cbLabel, !editMedHistory[c.key] && styles.cbLabelGrey]}>{c.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : (
-            <View style={styles.checklistGrid}>
-              {MEDICAL_CONDITIONS.map((c) => (
-                <View key={c.key} style={styles.checklistItem}>
-                  <View style={[styles.checkbox, medHistory[c.key] ? styles.cbRed : styles.cbGrey]}>
-                    {medHistory[c.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                  </View>
-                  <Text style={[styles.cbLabel, !medHistory[c.key] && styles.cbLabelGrey]}>{c.label}</Text>
-                </View>
-              ))}
-            </View>
+        {/* Medical History - 2 col */}
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="clipboard" size={16} color="#007AFF"/>  Medical History</Text>
+          {editing?(
+            <View style={st.grid}>{MED_CONDS.map(c=>(
+              <TouchableOpacity key={c.key} style={st.gridI} onPress={()=>setEMh((p:any)=>({...p,[c.key]:!p[c.key]}))}><Chk on={eMh[c.key]} red/><Text style={[st.cbLbl,!eMh[c.key]&&st.cbLblG]}>{c.label}</Text></TouchableOpacity>
+            ))}</View>
+          ):(
+            <View style={st.grid}>{MED_CONDS.map(c=>(
+              <View key={c.key} style={st.gridI}><Chk on={mh[c.key]} red/><Text style={[st.cbLbl,!mh[c.key]&&st.cbLblG]}>{c.label}</Text></View>
+            ))}</View>
           )}
-          {patient.previous_surgeries ? <InfoRow icon="medkit-outline" label="Previous Surgeries" value={patient.previous_surgeries} /> : null}
-          {patient.allergies ? <InfoRow icon="warning-outline" label="Allergies" value={patient.allergies} /> : null}
+          {pt.previous_surgeries?<IRow icon="medkit-outline" l="Previous Surgeries" v={pt.previous_surgeries}/>:null}
+          {pt.allergies?<IRow icon="warning-outline" l="Allergies" v={pt.allergies}/>:null}
         </View>
 
         {/* Current Medication */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="medkit" size={18} color="#007AFF" />  Current Medication</Text>
-          {editing ? (
-            MEDICATION_OPTIONS.map((m) => (
-              <View key={m.key}>
-                <TouchableOpacity style={styles.medRow} onPress={() => {
-                  setEditMedChecklist(p => {
-                    const newVal = !p[m.key];
-                    if (m.key === 'clopidogrel_ticagrelor' && newVal) setShowDatePicker(true);
-                    if (m.key === 'clopidogrel_ticagrelor' && !newVal) setEditClopLastDose('');
-                    return { ...p, [m.key]: newVal };
-                  });
-                }}>
-                  <View style={[styles.checkbox, editMedChecklist[m.key] ? styles.cbRed : styles.cbGrey]}>
-                    {editMedChecklist[m.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                  </View>
-                  <Text style={[styles.medLabel, !editMedChecklist[m.key] && styles.cbLabelGrey]}>{m.label}</Text>
-                </TouchableOpacity>
-                {m.key === 'clopidogrel_ticagrelor' && editMedChecklist.clopidogrel_ticagrelor && (
-                  <TouchableOpacity style={styles.dateBtn} onPress={() => setShowDatePicker(true)}>
-                    <Ionicons name="calendar" size={16} color="#007AFF" />
-                    <Text style={styles.dateBtnText}>{editClopLastDose ? `Last dose: ${editClopLastDose}` : 'Select last dose date'}</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))
-          ) : (
-            MEDICATION_OPTIONS.map((m) => (
-              <View key={m.key}>
-                <View style={styles.medRow}>
-                  <View style={[styles.checkbox, medChecklist[m.key] ? styles.cbRed : styles.cbGrey]}>
-                    {medChecklist[m.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                  </View>
-                  <Text style={[styles.medLabel, !medChecklist[m.key] && styles.cbLabelGrey]}>{m.label}</Text>
-                </View>
-                {m.key === 'clopidogrel_ticagrelor' && medChecklist.clopidogrel_ticagrelor && medChecklist.clopidogrel_last_dose && (
-                  <View style={styles.lastDoseRow}>
-                    <Ionicons name="calendar" size={14} color="#FF6B6B" />
-                    <Text style={styles.lastDoseText}>Last dose: {medChecklist.clopidogrel_last_dose}</Text>
-                  </View>
-                )}
-              </View>
-            ))
-          )}
-        </View>
-
-        {/* Vital Signs */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="pulse" size={18} color="#007AFF" />  Vital Signs</Text>
-          {editing ? (
-            <>
-              <View style={styles.rowGap}>
-                <View style={{ flex: 1 }}><Text style={styles.editLabel}>BP</Text><TextInput style={styles.editInput} value={editBP} onChangeText={setEditBP} placeholder="120/80" /></View>
-                <View style={{ flex: 1 }}><Text style={styles.editLabel}>HR</Text><TextInput style={styles.editInput} value={editHR} onChangeText={setEditHR} placeholder="72 bpm" /></View>
-              </View>
-              <View style={styles.rowGap}>
-                <View style={{ flex: 1 }}><Text style={styles.editLabel}>Temp</Text><TextInput style={styles.editInput} value={editTemp} onChangeText={setEditTemp} placeholder="98.6°F" /></View>
-                <View style={{ flex: 1 }}><Text style={styles.editLabel}>SaO2</Text><TextInput style={styles.editInput} value={editSao2} onChangeText={setEditSao2} placeholder="98%" /></View>
-              </View>
-            </>
-          ) : (
-            <View style={styles.vitalsRow}>
-              <VitalCard icon="heart" label="BP" value={patient.blood_pressure || '--'} color="#FF6B6B" />
-              <VitalCard icon="pulse" label="HR" value={patient.heart_rate || '--'} color="#4CAF50" />
-              <VitalCard icon="thermometer" label="Temp" value={patient.temperature || '--'} color="#FFA500" />
-              <VitalCard icon="cloud" label="SaO2" value={patient.room_sao2 || '--'} color="#2196F3" />
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="medkit" size={16} color="#007AFF"/>  Current Medication</Text>
+          {editing?(MED_OPTS.map(m=>(
+            <View key={m.key}>
+              <TouchableOpacity style={st.medR} onPress={()=>{setEMedCk((p:any)=>{const nv=!p[m.key]; if(m.key==='clopidogrel_ticagrelor'&&nv)setShowDatePk(true); if(m.key==='clopidogrel_ticagrelor'&&!nv)setEClopD(''); return{...p,[m.key]:nv};});}}>
+                <Chk on={eMedCk[m.key]} red/><Text style={[st.medLbl,!eMedCk[m.key]&&st.cbLblG]}>{m.label}</Text>
+              </TouchableOpacity>
+              {m.key==='clopidogrel_ticagrelor'&&eMedCk.clopidogrel_ticagrelor&&(
+                <TouchableOpacity style={st.dateBtn} onPress={()=>setShowDatePk(true)}><Ionicons name="calendar" size={14} color="#007AFF"/>
+                  <Text style={st.dateBtnT}>{eClopD?`Last dose: ${eClopD}`:'Select date'}</Text></TouchableOpacity>)}
             </View>
-          )}
+          ))):(MED_OPTS.map(m=>(
+            <View key={m.key}>
+              <View style={st.medR}><Chk on={mc[m.key]} red/><Text style={[st.medLbl,!mc[m.key]&&st.cbLblG]}>{m.label}</Text></View>
+              {m.key==='clopidogrel_ticagrelor'&&mc.clopidogrel_ticagrelor&&mc.clopidogrel_last_dose&&(
+                <View style={st.ldRow}><Ionicons name="calendar" size={14} color="#FF6B6B"/><Text style={st.ldT}>Last dose: {mc.clopidogrel_last_dose}</Text></View>)}
+            </View>
+          )))}
         </View>
 
         {/* Blood Work */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="flask" size={18} color="#007AFF" />  Blood Work</Text>
-          {editing ? (
-            BLOOD_WORK_FIELDS.map((f) => (
-              <View key={f.key}><Text style={styles.editLabel}>{f.label}</Text>
-                <TextInput style={styles.editInput} value={editBloodWork[f.key] || ''} onChangeText={(v) => setEditBloodWork(p => ({ ...p, [f.key]: v }))} placeholder={f.unit} keyboardType="decimal-pad" />
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="flask" size={16} color="#007AFF"/>  Blood Work</Text>
+          {editing?(BW_FIELDS.map(f=>(
+            <View key={f.key}><Text style={st.eLbl}>{f.label}</Text><TextInput style={st.eInp} value={eBw[f.key]||''} onChangeText={v=>setEBw((p:any)=>({...p,[f.key]:v}))} placeholder={f.u} keyboardType="decimal-pad"/></View>
+          ))):(
+            <>{BW_FIELDS.map(f=>(
+              <View key={f.key} style={st.bwR}><Text style={st.bwL}>{f.label}</Text><Text style={[st.bwV,!bw[f.key]&&st.bwM]}>{bw[f.key]||'N/R'}</Text>{bw[f.key]?<Text style={st.bwU}>{f.u}</Text>:null}</View>
+            ))}
+            {dGFR>0&&<View style={st.gfrR}><Ionicons name="calculator" size={14} color="#007AFF"/><Text style={st.gfrT}>GFR: <Text style={{fontWeight:'700',color:'#007AFF'}}>{dGFR} mL/min</Text></Text></View>}</>
+          )}
+        </View>
+
+        {/* Investigations */}
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="scan" size={16} color="#007AFF"/>  Investigations</Text>
+          {editing?(
+            INV_ITEMS.map(it=>(
+              <View key={it.key}>
+                <TouchableOpacity style={st.medR} onPress={()=>setEInv((p:any)=>({...p,[it.key]:!p[it.key]}))}>
+                  <Chk on={eInv[it.key]}/><Text style={[st.medLbl,!eInv[it.key]&&st.cbLblG]}>{it.label}</Text>
+                </TouchableOpacity>
+                {it.key==='echocardiogram'&&eInv.echocardiogram&&(
+                  <View style={st.echoSub}>
+                    <TouchableOpacity style={st.efBtn} onPress={()=>setShowEfPk(true)}>
+                      <Text style={st.efBtnT}>EF: {eInv.echo_ef?`${eInv.echo_ef}%`:'Select'}</Text><Ionicons name="chevron-down" size={14} color="#007AFF"/>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={st.mrRow} onPress={()=>setEInv((p:any)=>({...p,mr:!p.mr}))}>
+                      <Chk on={eInv.mr} red/><Text style={[st.medLbl,!eInv.mr&&st.cbLblG]}>MR (Mitral Regurgitation)</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             ))
-          ) : (
+          ):(
+            INV_ITEMS.map(it=>(
+              <View key={it.key}>
+                <View style={st.medR}><Chk on={inv[it.key]}/><Text style={[st.medLbl,!inv[it.key]&&st.cbLblG]}>{it.label}</Text></View>
+                {it.key==='echocardiogram'&&inv.echocardiogram&&(
+                  <View style={st.echoSub}>
+                    {inv.echo_ef&&<View style={st.efDisp}><Text style={st.efDispT}>EF: <Text style={{fontWeight:'700'}}>{inv.echo_ef}%</Text></Text></View>}
+                    <View style={st.mrRow}><Chk on={inv.mr} red/><Text style={[st.medLbl,!inv.mr&&st.cbLblG]}>MR (Mitral Regurgitation)</Text></View>
+                  </View>
+                )}
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Procedure Planned */}
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="construct" size={16} color="#007AFF"/>  Procedure Planned</Text>
+          {editing?(
             <>
-              {BLOOD_WORK_FIELDS.map((f) => (
-                <View key={f.key} style={styles.bwRow}>
-                  <Text style={styles.bwLabel}>{f.label}</Text>
-                  <Text style={[styles.bwValue, !bloodWork[f.key] && styles.bwMissing]}>{bloodWork[f.key] || 'N/R'}</Text>
-                  {bloodWork[f.key] ? <Text style={styles.bwUnit}>{f.unit}</Text> : null}
-                </View>
-              ))}
-              {displayGFR > 0 && (
-                <View style={styles.gfrRow}>
-                  <Ionicons name="calculator" size={16} color="#007AFF" />
-                  <Text style={styles.gfrText}>GFR (auto): <Text style={styles.gfrValue}>{displayGFR} mL/min</Text></Text>
-                </View>
-              )}
+              <Text style={st.eLbl}>Procedure</Text><TextInput style={st.eInp} value={eProc} onChangeText={setEProc} placeholder="e.g. CABG"/>
+              <Text style={st.eLbl}>Choice of Valve</Text><TextInput style={st.eInp} value={eValve} onChangeText={setEValve} placeholder="Enter valve type"/>
+              <TouchableOpacity style={st.medR} onPress={()=>setERobot(!eRobot)}><Chk on={eRobot}/><Text style={[st.medLbl,!eRobot&&st.cbLblG]}>Robotics</Text></TouchableOpacity>
+            </>
+          ):(
+            <>
+              <IRow icon="cut-outline" l="Procedure" v={pp.procedure_description||pt.procedure_type||'Not specified'}/>
+              {pp.valve_choice?<IRow icon="heart-half-outline" l="Valve Choice" v={pp.valve_choice}/>:null}
+              <View style={st.medR}><Chk on={pp.robotics}/><Text style={[st.medLbl,!pp.robotics&&st.cbLblG]}>Robotics</Text></View>
             </>
           )}
         </View>
 
-        {/* Surgery Info */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="calendar" size={18} color="#007AFF" />  Surgery Info</Text>
-          <InfoRow icon="calendar-outline" label="Surgery Date" value={patient.surgery_date || 'Not scheduled'} />
-          <InfoRow icon="cut-outline" label="Procedure" value={patient.procedure_type || 'Not specified'} />
-          <InfoRow icon="person-outline" label="Surgeon" value={patient.surgeon_name || 'Not assigned'} />
+        {/* Surgery Schedule */}
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="calendar" size={16} color="#007AFF"/>  Surgery Schedule</Text>
+          <IRow icon="calendar-outline" l="Date" v={pt.surgery_date||'Not scheduled'}/>
+          <IRow icon="person-outline" l="Surgeon" v={pt.surgeon_name||'Not assigned'}/>
         </View>
 
         {/* Notes & Status */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}><Ionicons name="document-text" size={18} color="#007AFF" />  Notes & Status</Text>
-          {editing ? (
-            <>
-              <Text style={styles.editLabel}>Status</Text>
-              <View style={styles.statusRow}>
-                {['pending', 'cleared', 'completed'].map((s) => (
-                  <TouchableOpacity key={s} style={[styles.statusChip, editStatus === s && { backgroundColor: getStatusColor(s) }]} onPress={() => setEditStatus(s)}>
-                    <Text style={[styles.statusChipText, editStatus === s && { color: '#FFF' }]}>{s.charAt(0).toUpperCase() + s.slice(1)}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={styles.editLabel}>Notes</Text>
-              <TextInput style={[styles.editInput, { height: 80, textAlignVertical: 'top' }]} value={editNotes} onChangeText={setEditNotes} multiline placeholder="Notes" />
-            </>
-          ) : (
-            <InfoRow icon="document-text-outline" label="Notes" value={patient.notes || 'No notes'} />
-          )}
+        <View style={st.sec}><Text style={st.secT}><Ionicons name="document-text" size={16} color="#007AFF"/>  Notes & Status</Text>
+          {editing?(<>
+            <Text style={st.eLbl}>Status</Text>
+            <View style={st.sRow}>{['pending','cleared','completed'].map(ss=>(<TouchableOpacity key={ss} style={[st.sChip,eStatus===ss&&{backgroundColor:stC(ss)}]} onPress={()=>setEStatus(ss)}><Text style={[st.sChipT,eStatus===ss&&{color:'#FFF'}]}>{ss.charAt(0).toUpperCase()+ss.slice(1)}</Text></TouchableOpacity>))}</View>
+            <Text style={st.eLbl}>Notes</Text><TextInput style={[st.eInp,{height:70,textAlignVertical:'top'}]} value={eNotes} onChangeText={setENotes} multiline/>
+          </>):(<IRow icon="document-text-outline" l="Notes" v={pt.notes||'No notes'}/>)}
         </View>
 
-        {editing && (
-          <TouchableOpacity testID="save-patient-btn" style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
-            <Text style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
-          </TouchableOpacity>
-        )}
-        <View style={{ height: 40 }} />
+        {editing&&<TouchableOpacity testID="save-patient-btn" style={[st.saveBtn,saving&&{opacity:0.6}]} onPress={handleSave} disabled={saving}><Text style={st.saveBtnT}>{saving?'Saving...':'Save Changes'}</Text></TouchableOpacity>}
+        <View style={{height:40}}/>
 
-        {/* Date Picker Modal */}
-        <Modal visible={showDatePicker} transparent animationType="slide">
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Select Last Dose Date</Text>
-              <ScrollView style={{ maxHeight: 300 }}>
-                {generateDateOptions().map((d) => (
-                  <TouchableOpacity key={d} style={[styles.dateOpt, editClopLastDose === d && styles.dateOptActive]} onPress={() => { setEditClopLastDose(d); setShowDatePicker(false); }}>
-                    <Text style={[styles.dateOptText, editClopLastDose === d && { color: '#FFF', fontWeight: '600' }]}>
-                      {new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setShowDatePicker(false)}>
-                <Text style={styles.modalCloseText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+        {/* Date Picker */}
+        <Modal visible={showDatePk} transparent animationType="slide">
+          <View style={st.mo}><View style={st.mc}><Text style={st.mtitle}>Last Dose Date</Text>
+            <ScrollView style={{maxHeight:300}}>{genDates().map(d=>(
+              <TouchableOpacity key={d} style={[st.dOpt,eClopD===d&&st.dOptOn]} onPress={()=>{setEClopD(d);setShowDatePk(false);}}>
+                <Text style={[st.dOptT,eClopD===d&&{color:'#FFF',fontWeight:'600'}]}>{new Date(d+'T00:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</Text>
+              </TouchableOpacity>))}</ScrollView>
+            <TouchableOpacity style={st.mCl} onPress={()=>setShowDatePk(false)}><Text style={st.mClT}>Cancel</Text></TouchableOpacity>
+          </View></View>
+        </Modal>
+        {/* EF Picker */}
+        <Modal visible={showEfPk} transparent animationType="slide">
+          <View style={st.mo}><View style={st.mc}><Text style={st.mtitle}>Ejection Fraction (%)</Text>
+            {EF_VALS.map(v=>(<TouchableOpacity key={v} style={[st.dOpt,eInv.echo_ef===v&&st.dOptOn]} onPress={()=>{setEInv((p:any)=>({...p,echo_ef:v}));setShowEfPk(false);}}>
+              <Text style={[{fontSize:20,fontWeight:'600',color:'#333',textAlign:'center'},eInv.echo_ef===v&&{color:'#FFF'}]}>{v}%</Text></TouchableOpacity>))}
+            <TouchableOpacity style={st.mCl} onPress={()=>setShowEfPk(false)}><Text style={st.mClT}>Cancel</Text></TouchableOpacity>
+          </View></View>
         </Modal>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function InfoRow({ icon, label, value }: { icon: any; label: string; value: string }) {
-  return (
-    <View style={styles.infoRow}>
-      <Ionicons name={icon} size={18} color="#888" />
-      <View style={styles.infoContent}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>
-    </View>
-  );
+function IRow({icon,l,v}:{icon:any;l:string;v:string}) {
+  return <View style={st.iRow}><Ionicons name={icon} size={16} color="#888"/><View style={st.iC}><Text style={st.iL}>{l}</Text><Text style={st.iV}>{v}</Text></View></View>;
+}
+function VC({icon,l,v,c}:{icon:any;l:string;v:string;c:string}) {
+  return <View style={st.vCard}><Ionicons name={icon} size={20} color={c}/><Text style={st.vVal}>{v}</Text><Text style={st.vLbl}>{l}</Text></View>;
+}
+function MC({l,v,sub}:{l:string;v:string;sub?:string}) {
+  return <View style={st.mCard}><Text style={st.mCardL}>{l}</Text><Text style={st.mCardV}>{v}</Text>{sub?<Text style={st.mCardS}>{sub}</Text>:null}</View>;
 }
 
-function VitalCard({ icon, label, value, color }: { icon: any; label: string; value: string; color: string }) {
-  return (
-    <View style={styles.vitalCard}>
-      <Ionicons name={icon} size={22} color={color} />
-      <Text style={styles.vitalValue}>{value}</Text>
-      <Text style={styles.vitalLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function MeasureCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <View style={styles.measureCard}>
-      <Text style={styles.measureLabel}>{label}</Text>
-      <Text style={styles.measureValue}>{value}</Text>
-      {sub ? <Text style={styles.measureSub}>{sub}</Text> : null}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F5F5F5' },
-  scrollView: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-
-  header: { backgroundColor: '#007AFF', padding: 20, paddingTop: 48, flexDirection: 'row', alignItems: 'flex-start' },
-  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  headerContent: { flex: 1 },
-  headerName: { fontSize: 22, fontWeight: 'bold', color: '#FFF', marginBottom: 4 },
-  headerMeta: { fontSize: 14, color: 'rgba(255,255,255,0.85)', marginBottom: 8 },
-  statusBadge: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12 },
-  statusText: { fontSize: 12, color: '#FFF', fontWeight: '700' },
-  headerActions: { flexDirection: 'column', gap: 8 },
-  headerActionBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
-
-  section: { backgroundColor: '#FFF', margin: 12, marginBottom: 0, borderRadius: 12, padding: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 12 },
-
-  infoRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  infoContent: { marginLeft: 12, flex: 1 },
-  infoLabel: { fontSize: 12, color: '#999', marginBottom: 2 },
-  infoValue: { fontSize: 15, color: '#333' },
-
-  rowGap: { flexDirection: 'row', gap: 8 },
-  measureCard: { flex: 1, backgroundColor: '#F8F8F8', borderRadius: 10, padding: 12, alignItems: 'center' },
-  measureLabel: { fontSize: 11, color: '#999', fontWeight: '600' },
-  measureValue: { fontSize: 17, fontWeight: '700', color: '#333', marginTop: 4 },
-  measureSub: { fontSize: 10, color: '#999', marginTop: 2 },
-
-  // Two-column checklist
-  checklistGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  checklistItem: { flexDirection: 'row', alignItems: 'center', width: '48%', paddingVertical: 7 },
-  checkbox: { width: 22, height: 22, borderRadius: 5, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
-  cbRed: { backgroundColor: '#E53935' },
-  cbGrey: { backgroundColor: '#D5D5D5' },
-  cbLabel: { fontSize: 14, color: '#333', fontWeight: '500' },
-  cbLabelGrey: { color: '#AAA' },
-
-  // Medication
-  medRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  medLabel: { fontSize: 15, color: '#333', fontWeight: '500' },
-  dateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F7FF', padding: 10, borderRadius: 8, marginLeft: 30, marginBottom: 6, gap: 6 },
-  dateBtnText: { fontSize: 13, color: '#007AFF', fontWeight: '500' },
-  lastDoseRow: { flexDirection: 'row', alignItems: 'center', marginLeft: 30, marginBottom: 6, gap: 6 },
-  lastDoseText: { fontSize: 13, color: '#FF6B6B', fontWeight: '600' },
-
-  // Vitals
-  vitalsRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  vitalCard: { alignItems: 'center', backgroundColor: '#F8F8F8', borderRadius: 10, padding: 14, width: '23%' },
-  vitalValue: { fontSize: 15, fontWeight: '700', color: '#333', marginTop: 6 },
-  vitalLabel: { fontSize: 11, color: '#999', marginTop: 2 },
-
-  // Blood Work
-  bwRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  bwLabel: { flex: 1, fontSize: 14, color: '#666' },
-  bwValue: { fontSize: 16, fontWeight: '700', color: '#333', marginRight: 4 },
-  bwMissing: { color: '#CCC', fontWeight: '400', fontStyle: 'italic' },
-  bwUnit: { fontSize: 12, color: '#999' },
-  gfrRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F7FF', padding: 10, borderRadius: 8, marginTop: 10, gap: 6 },
-  gfrText: { fontSize: 14, color: '#333' },
-  gfrValue: { fontWeight: '700', color: '#007AFF' },
-
-  // Edit
-  editLabel: { fontSize: 13, fontWeight: '600', color: '#333', marginTop: 10, marginBottom: 4 },
-  editInput: { backgroundColor: '#F5F5F5', borderRadius: 8, padding: 12, fontSize: 15, borderWidth: 1, borderColor: '#E0E0E0' },
-  statusRow: { flexDirection: 'row', gap: 8 },
-  statusChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#E0E0E0' },
-  statusChipText: { fontSize: 14, color: '#666' },
-
-  saveBtn: { backgroundColor: '#007AFF', margin: 12, borderRadius: 12, padding: 16, alignItems: 'center' },
-  saveBtnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
-
-  // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: '#FFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '60%' },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 16, textAlign: 'center' },
-  dateOpt: { paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#F0F0F0', borderRadius: 8 },
-  dateOptActive: { backgroundColor: '#007AFF' },
-  dateOptText: { fontSize: 16, color: '#333' },
-  modalClose: { marginTop: 12, padding: 14, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 12 },
-  modalCloseText: { fontSize: 16, color: '#666', fontWeight: '600' },
+const st = StyleSheet.create({
+  container:{flex:1,backgroundColor:'#F5F5F5'}, center:{flex:1,justifyContent:'center',alignItems:'center'},
+  hdr:{backgroundColor:'#007AFF',padding:20,paddingTop:48,flexDirection:'row',alignItems:'flex-start'},
+  backBtn:{width:40,height:40,borderRadius:20,backgroundColor:'rgba(255,255,255,0.2)',justifyContent:'center',alignItems:'center',marginRight:12},
+  hdrC:{flex:1}, hdrN:{fontSize:22,fontWeight:'bold',color:'#FFF',marginBottom:4}, hdrM:{fontSize:13,color:'rgba(255,255,255,0.85)',marginBottom:8},
+  sBadge:{alignSelf:'flex-start',paddingHorizontal:12,paddingVertical:4,borderRadius:12}, sText:{fontSize:12,color:'#FFF',fontWeight:'700'},
+  hdrA:{flexDirection:'column',gap:8}, hdrABtn:{width:40,height:40,borderRadius:20,backgroundColor:'rgba(255,255,255,0.2)',justifyContent:'center',alignItems:'center'},
+  sec:{backgroundColor:'#FFF',margin:12,marginBottom:0,borderRadius:12,padding:16},
+  secT:{fontSize:15,fontWeight:'700',color:'#333',marginBottom:12},
+  iRow:{flexDirection:'row',alignItems:'flex-start',paddingVertical:8,borderBottomWidth:1,borderBottomColor:'#F0F0F0'},
+  iC:{marginLeft:10,flex:1}, iL:{fontSize:11,color:'#999'}, iV:{fontSize:14,color:'#333'},
+  rg:{flexDirection:'row',gap:8}, f1:{flex:1},
+  mCard:{flex:1,backgroundColor:'#F8F8F8',borderRadius:10,padding:10,alignItems:'center'},
+  mCardL:{fontSize:10,color:'#999',fontWeight:'600'}, mCardV:{fontSize:15,fontWeight:'700',color:'#333',marginTop:2}, mCardS:{fontSize:9,color:'#999'},
+  vitR:{flexDirection:'row',justifyContent:'space-between'},
+  vCard:{alignItems:'center',backgroundColor:'#F8F8F8',borderRadius:10,padding:12,width:'23%'},
+  vVal:{fontSize:14,fontWeight:'700',color:'#333',marginTop:4}, vLbl:{fontSize:10,color:'#999',marginTop:2},
+  grid:{flexDirection:'row',flexWrap:'wrap',gap:4},
+  gridI:{flexDirection:'row',alignItems:'center',width:'48%',paddingVertical:6},
+  cb:{width:22,height:22,borderRadius:5,justifyContent:'center',alignItems:'center',marginRight:8},
+  cbRed:{backgroundColor:'#E53935'}, cbBlue:{backgroundColor:'#007AFF'}, cbGrey:{backgroundColor:'#D5D5D5'},
+  cbLbl:{fontSize:13,color:'#333',fontWeight:'500'}, cbLblG:{color:'#AAA'},
+  medR:{flexDirection:'row',alignItems:'center',paddingVertical:9,borderBottomWidth:1,borderBottomColor:'#F0F0F0'},
+  medLbl:{fontSize:14,color:'#333',fontWeight:'500'},
+  dateBtn:{flexDirection:'row',alignItems:'center',backgroundColor:'#F0F7FF',padding:8,borderRadius:8,marginLeft:30,marginBottom:4,gap:5},
+  dateBtnT:{fontSize:12,color:'#007AFF',fontWeight:'500'},
+  ldRow:{flexDirection:'row',alignItems:'center',marginLeft:30,marginBottom:4,gap:5}, ldT:{fontSize:12,color:'#FF6B6B',fontWeight:'600'},
+  bwR:{flexDirection:'row',alignItems:'center',paddingVertical:8,borderBottomWidth:1,borderBottomColor:'#F0F0F0'},
+  bwL:{flex:1,fontSize:13,color:'#666'}, bwV:{fontSize:15,fontWeight:'700',color:'#333',marginRight:4}, bwM:{color:'#CCC',fontWeight:'400',fontStyle:'italic'}, bwU:{fontSize:11,color:'#999'},
+  gfrR:{flexDirection:'row',alignItems:'center',backgroundColor:'#F0F7FF',padding:8,borderRadius:8,marginTop:8,gap:5}, gfrT:{fontSize:13,color:'#333'},
+  echoSub:{marginLeft:30,marginBottom:4},
+  efBtn:{flexDirection:'row',alignItems:'center',backgroundColor:'#F0F7FF',padding:8,borderRadius:8,gap:5,marginBottom:4},
+  efBtnT:{fontSize:13,color:'#007AFF',fontWeight:'600'},
+  efDisp:{backgroundColor:'#F0F7FF',padding:8,borderRadius:8,marginBottom:4}, efDispT:{fontSize:14,color:'#333'},
+  mrRow:{flexDirection:'row',alignItems:'center',paddingVertical:6},
+  eLbl:{fontSize:12,fontWeight:'600',color:'#444',marginTop:8,marginBottom:4},
+  eInp:{backgroundColor:'#F5F5F5',borderRadius:8,padding:10,fontSize:14,borderWidth:1,borderColor:'#E0E0E0'},
+  sRow:{flexDirection:'row',gap:8},
+  sChip:{paddingHorizontal:14,paddingVertical:7,borderRadius:20,borderWidth:1,borderColor:'#E0E0E0'},
+  sChipT:{fontSize:13,color:'#666'},
+  saveBtn:{backgroundColor:'#007AFF',margin:12,borderRadius:12,padding:16,alignItems:'center'},
+  saveBtnT:{color:'#FFF',fontSize:16,fontWeight:'600'},
+  mo:{flex:1,backgroundColor:'rgba(0,0,0,0.5)',justifyContent:'flex-end'},
+  mc:{backgroundColor:'#FFF',borderTopLeftRadius:20,borderTopRightRadius:20,padding:20,maxHeight:'60%'},
+  mtitle:{fontSize:18,fontWeight:'700',color:'#333',marginBottom:16,textAlign:'center'},
+  dOpt:{paddingVertical:14,paddingHorizontal:16,borderBottomWidth:1,borderBottomColor:'#F0F0F0',borderRadius:8},
+  dOptOn:{backgroundColor:'#007AFF'}, dOptT:{fontSize:16,color:'#333'},
+  mCl:{marginTop:12,padding:14,alignItems:'center',backgroundColor:'#F5F5F5',borderRadius:12},
+  mClT:{fontSize:16,color:'#666',fontWeight:'600'},
 });
