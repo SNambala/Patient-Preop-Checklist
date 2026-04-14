@@ -1,15 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  TextInput,
-  KeyboardAvoidingView,
-  Platform,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator,
+  Alert, TextInput, KeyboardAvoidingView, Platform, Modal,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,6 +18,13 @@ const MEDICAL_CONDITIONS = [
   { key: 'renal_failure', label: 'Renal Failure' },
 ];
 
+const MEDICATION_OPTIONS = [
+  { key: 'beta_blocker', label: 'Beta Blocker' },
+  { key: 'ace_inhibitor', label: 'ACE Inhibitor' },
+  { key: 'anticoagulation', label: 'Anticoagulation' },
+  { key: 'clopidogrel_ticagrelor', label: 'Clopidogrel / Ticagrelor' },
+];
+
 const BLOOD_WORK_FIELDS = [
   { key: 'blood_urea', label: 'Blood Urea', unit: 'mg/dL' },
   { key: 'serum_creatinine', label: 'Serum Creatinine', unit: 'mg/dL' },
@@ -35,31 +34,44 @@ const BLOOD_WORK_FIELDS = [
   { key: 'ldl', label: 'LDL', unit: 'mg/dL' },
 ];
 
+function calculateGFR(age: number, weightKg: number, creatinine: number, isFemale: boolean): number {
+  if (!age || !weightKg || !creatinine || creatinine <= 0) return 0;
+  let gfr = ((140 - age) * weightKg) / (72 * creatinine);
+  if (isFemale) gfr *= 0.85;
+  return Math.round(gfr * 10) / 10;
+}
+
+function calculateBSA(heightCm: number, weightKg: number): number {
+  if (!heightCm || !weightKg) return 0;
+  return Math.round(0.007184 * Math.pow(heightCm, 0.725) * Math.pow(weightKg, 0.425) * 100) / 100;
+}
+
+function feetInchesToCm(feet: number, inches: number): number {
+  return (feet * 12 + inches) * 2.54;
+}
+
+function generateDateOptions() {
+  const dates = [];
+  const today = new Date();
+  for (let i = 0; i < 30; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    dates.push(d.toISOString().split('T')[0]);
+  }
+  return dates;
+}
+
 interface Patient {
-  id: string;
-  name: string;
-  age: number;
-  gender: string;
-  contact: string;
-  email?: string;
-  mrn: string;
+  id: string; name: string; age: number; gender: string; contact: string; email?: string; mrn: string;
+  height_feet?: number; height_inches?: number; weight_kg?: number; bsa?: number; gfr?: number;
   medical_history: Record<string, boolean>;
-  previous_surgeries: string;
-  allergies: string;
-  medications: { name: string; dosage: string; frequency: string }[];
-  blood_pressure: string;
-  heart_rate: string;
-  temperature: string;
+  previous_surgeries: string; allergies: string;
+  medication_checklist: Record<string, any>;
+  medications: any[];
+  blood_pressure: string; heart_rate: string; temperature: string; room_sao2: string;
   blood_work: Record<string, string>;
-  imaging_notes: string;
-  surgery_date?: string;
-  procedure_type: string;
-  surgeon_name: string;
-  status: string;
-  notes: string;
-  documents: any[];
-  created_at: string;
-  updated_at: string;
+  imaging_notes: string; surgery_date?: string; procedure_type: string; surgeon_name: string;
+  status: string; notes: string; documents: any[];
 }
 
 export default function PatientDetailScreen() {
@@ -70,18 +82,22 @@ export default function PatientDetailScreen() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Edit state
   const [editStatus, setEditStatus] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editBP, setEditBP] = useState('');
   const [editHR, setEditHR] = useState('');
   const [editTemp, setEditTemp] = useState('');
+  const [editSao2, setEditSao2] = useState('');
   const [editMedHistory, setEditMedHistory] = useState<Record<string, boolean>>({});
   const [editBloodWork, setEditBloodWork] = useState<Record<string, string>>({});
+  const [editMedChecklist, setEditMedChecklist] = useState<Record<string, any>>({});
+  const [editClopLastDose, setEditClopLastDose] = useState('');
+  const [editHeightFt, setEditHeightFt] = useState('');
+  const [editHeightIn, setEditHeightIn] = useState('');
+  const [editWeight, setEditWeight] = useState('');
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
-  useEffect(() => {
-    fetchPatient();
-  }, [id]);
+  useEffect(() => { fetchPatient(); }, [id]);
 
   const fetchPatient = async () => {
     try {
@@ -90,12 +106,18 @@ export default function PatientDetailScreen() {
       const data = await response.json();
       setPatient(data);
       setEditStatus(data.status);
-      setEditNotes(data.notes);
-      setEditBP(data.blood_pressure);
-      setEditHR(data.heart_rate);
-      setEditTemp(data.temperature);
+      setEditNotes(data.notes || '');
+      setEditBP(data.blood_pressure || '');
+      setEditHR(data.heart_rate || '');
+      setEditTemp(data.temperature || '');
+      setEditSao2(data.room_sao2 || '');
       setEditMedHistory(data.medical_history || {});
       setEditBloodWork(data.blood_work || {});
+      setEditMedChecklist(data.medication_checklist || {});
+      setEditClopLastDose(data.medication_checklist?.clopidogrel_last_dose || '');
+      setEditHeightFt(data.height_feet ? String(data.height_feet) : '');
+      setEditHeightIn(data.height_inches ? String(data.height_inches) : '');
+      setEditWeight(data.weight_kg ? String(data.weight_kg) : '');
     } catch (error) {
       Alert.alert('Error', 'Failed to load patient data');
       router.back();
@@ -104,20 +126,37 @@ export default function PatientDetailScreen() {
     }
   };
 
+  const computedBSA = () => {
+    const ft = parseInt(editHeightFt) || patient?.height_feet || 0;
+    const inch = parseInt(editHeightIn) || patient?.height_inches || 0;
+    const wt = parseFloat(editWeight) || patient?.weight_kg || 0;
+    return calculateBSA(feetInchesToCm(ft, inch), wt);
+  };
+
+  const computedGFR = () => {
+    if (!patient) return 0;
+    const wt = parseFloat(editWeight) || patient.weight_kg || 0;
+    const cr = parseFloat(editBloodWork.serum_creatinine || patient.blood_work?.serum_creatinine) || 0;
+    return calculateGFR(patient.age, wt, cr, patient.gender === 'Female');
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
+      const bsaVal = computedBSA();
+      const gfrVal = computedGFR();
       const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          status: editStatus,
-          notes: editNotes,
-          blood_pressure: editBP,
-          heart_rate: editHR,
-          temperature: editTemp,
-          medical_history: editMedHistory,
-          blood_work: editBloodWork,
+          status: editStatus, notes: editNotes,
+          blood_pressure: editBP, heart_rate: editHR, temperature: editTemp, room_sao2: editSao2,
+          medical_history: editMedHistory, blood_work: editBloodWork,
+          height_feet: parseInt(editHeightFt) || null,
+          height_inches: parseInt(editHeightIn) || null,
+          weight_kg: parseFloat(editWeight) || null,
+          bsa: bsaVal || null, gfr: gfrVal || null,
+          medication_checklist: { ...editMedChecklist, clopidogrel_last_dose: editClopLastDose || null },
         }),
       });
       if (!response.ok) throw new Error('Update failed');
@@ -135,53 +174,21 @@ export default function PatientDetailScreen() {
   const handleDelete = () => {
     Alert.alert('Delete Patient', 'Are you sure? This action cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`, { method: 'DELETE' });
-            Alert.alert('Deleted', 'Patient record deleted');
-            router.back();
-          } catch (error) {
-            Alert.alert('Error', 'Failed to delete patient');
-          }
-        },
-      },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        try { await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients/${id}`, { method: 'DELETE' }); router.back(); } catch {} } },
     ]);
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'pending': return '#FFA500';
-      case 'cleared': return '#4CAF50';
-      case 'completed': return '#9E9E9E';
-      default: return '#666';
-    }
-  };
+  const getStatusColor = (s: string) => s === 'pending' ? '#FFA500' : s === 'cleared' ? '#4CAF50' : '#9E9E9E';
 
-  const toggleEditCondition = (key: string) => {
-    setEditMedHistory((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const updateEditBloodWork = (key: string, value: string) => {
-    setEditBloodWork((prev) => ({ ...prev, [key]: value }));
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
-      </View>
-    );
-  }
-
+  if (loading) return <View style={styles.loadingContainer}><ActivityIndicator size="large" color="#007AFF" /></View>;
   if (!patient) return null;
 
   const medHistory = patient.medical_history || {};
   const bloodWork = patient.blood_work || {};
-  const activeConditions = MEDICAL_CONDITIONS.filter((c) => medHistory[c.key]);
-  const inactiveConditions = MEDICAL_CONDITIONS.filter((c) => !medHistory[c.key]);
+  const medChecklist = patient.medication_checklist || {};
+  const displayBSA = patient.bsa || computedBSA();
+  const displayGFR = patient.gfr || computedGFR();
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
@@ -208,136 +215,173 @@ export default function PatientDetailScreen() {
           </View>
         </View>
 
-        {/* Contact Info */}
+        {/* Contact */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            <Ionicons name="call" size={18} color="#007AFF" />  Contact Information
-          </Text>
+          <Text style={styles.sectionTitle}><Ionicons name="call" size={18} color="#007AFF" />  Contact</Text>
           <InfoRow icon="call-outline" label="Phone" value={patient.contact} />
           {patient.email ? <InfoRow icon="mail-outline" label="Email" value={patient.email} /> : null}
         </View>
 
-        {/* Medical History Checklist */}
+        {/* Body Measurements */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            <Ionicons name="clipboard" size={18} color="#007AFF" />  Medical History
-          </Text>
+          <Text style={styles.sectionTitle}><Ionicons name="body" size={18} color="#007AFF" />  Body Measurements</Text>
           {editing ? (
-            <>
-              <Text style={styles.editHint}>Tap to toggle conditions:</Text>
-              {MEDICAL_CONDITIONS.map((condition) => (
-                <TouchableOpacity
-                  key={condition.key}
-                  testID={`edit-checklist-${condition.key}`}
-                  style={styles.checklistRow}
-                  onPress={() => toggleEditCondition(condition.key)}
-                  activeOpacity={0.7}
-                >
-                  <View style={[styles.checkbox, editMedHistory[condition.key] && styles.checkboxChecked]}>
-                    {editMedHistory[condition.key] && <Ionicons name="checkmark" size={16} color="#FFF" />}
+            <View style={styles.rowGap}>
+              <View style={{ width: '30%' }}>
+                <Text style={styles.editLabel}>Ht (ft)</Text>
+                <TextInput style={styles.editInput} value={editHeightFt} onChangeText={setEditHeightFt} keyboardType="numeric" placeholder="5" />
+              </View>
+              <View style={{ width: '30%' }}>
+                <Text style={styles.editLabel}>Ht (in)</Text>
+                <TextInput style={styles.editInput} value={editHeightIn} onChangeText={setEditHeightIn} keyboardType="numeric" placeholder="8" />
+              </View>
+              <View style={{ width: '35%' }}>
+                <Text style={styles.editLabel}>Wt (kg)</Text>
+                <TextInput style={styles.editInput} value={editWeight} onChangeText={setEditWeight} keyboardType="decimal-pad" placeholder="70" />
+              </View>
+            </View>
+          ) : (
+            <View style={styles.rowGap}>
+              <MeasureCard label="Height" value={patient.height_feet ? `${patient.height_feet}'${patient.height_inches || 0}"` : '--'} />
+              <MeasureCard label="Weight" value={patient.weight_kg ? `${patient.weight_kg} kg` : '--'} />
+              <MeasureCard label="BSA" value={displayBSA ? `${displayBSA} m²` : '--'} />
+              <MeasureCard label="GFR" value={displayGFR ? `${displayGFR}` : '--'} sub="mL/min" />
+            </View>
+          )}
+        </View>
+
+        {/* Medical History - Two Columns */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}><Ionicons name="clipboard" size={18} color="#007AFF" />  Medical History</Text>
+          {editing ? (
+            <View style={styles.checklistGrid}>
+              {MEDICAL_CONDITIONS.map((c) => (
+                <TouchableOpacity key={c.key} style={styles.checklistItem} onPress={() => setEditMedHistory(p => ({ ...p, [c.key]: !p[c.key] }))}>
+                  <View style={[styles.checkbox, editMedHistory[c.key] ? styles.cbRed : styles.cbGrey]}>
+                    {editMedHistory[c.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
                   </View>
-                  <Text style={styles.checklistLabel}>{condition.label}</Text>
+                  <Text style={[styles.cbLabel, !editMedHistory[c.key] && styles.cbLabelGrey]}>{c.label}</Text>
                 </TouchableOpacity>
               ))}
-            </>
-          ) : (
-            <>
-              {activeConditions.length > 0 ? (
-                activeConditions.map((c) => (
-                  <View key={c.key} style={styles.conditionRow}>
-                    <Ionicons name="checkmark-circle" size={20} color="#FF6B6B" />
-                    <Text style={styles.conditionTextActive}>{c.label}</Text>
-                  </View>
-                ))
-              ) : null}
-              {inactiveConditions.length > 0 ? (
-                inactiveConditions.map((c) => (
-                  <View key={c.key} style={styles.conditionRow}>
-                    <Ionicons name="close-circle-outline" size={20} color="#4CAF50" />
-                    <Text style={styles.conditionTextInactive}>{c.label}</Text>
-                  </View>
-                ))
-              ) : null}
-            </>
-          )}
-
-          {patient.previous_surgeries ? (
-            <View style={styles.subSection}>
-              <InfoRow icon="medkit-outline" label="Previous Surgeries" value={patient.previous_surgeries} />
             </View>
-          ) : null}
-          {patient.allergies ? (
-            <InfoRow icon="warning-outline" label="Allergies" value={patient.allergies} />
-          ) : null}
+          ) : (
+            <View style={styles.checklistGrid}>
+              {MEDICAL_CONDITIONS.map((c) => (
+                <View key={c.key} style={styles.checklistItem}>
+                  <View style={[styles.checkbox, medHistory[c.key] ? styles.cbRed : styles.cbGrey]}>
+                    {medHistory[c.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
+                  </View>
+                  <Text style={[styles.cbLabel, !medHistory[c.key] && styles.cbLabelGrey]}>{c.label}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {patient.previous_surgeries ? <InfoRow icon="medkit-outline" label="Previous Surgeries" value={patient.previous_surgeries} /> : null}
+          {patient.allergies ? <InfoRow icon="warning-outline" label="Allergies" value={patient.allergies} /> : null}
+        </View>
+
+        {/* Current Medication */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}><Ionicons name="medkit" size={18} color="#007AFF" />  Current Medication</Text>
+          {editing ? (
+            MEDICATION_OPTIONS.map((m) => (
+              <View key={m.key}>
+                <TouchableOpacity style={styles.medRow} onPress={() => {
+                  setEditMedChecklist(p => {
+                    const newVal = !p[m.key];
+                    if (m.key === 'clopidogrel_ticagrelor' && newVal) setShowDatePicker(true);
+                    if (m.key === 'clopidogrel_ticagrelor' && !newVal) setEditClopLastDose('');
+                    return { ...p, [m.key]: newVal };
+                  });
+                }}>
+                  <View style={[styles.checkbox, editMedChecklist[m.key] ? styles.cbRed : styles.cbGrey]}>
+                    {editMedChecklist[m.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
+                  </View>
+                  <Text style={[styles.medLabel, !editMedChecklist[m.key] && styles.cbLabelGrey]}>{m.label}</Text>
+                </TouchableOpacity>
+                {m.key === 'clopidogrel_ticagrelor' && editMedChecklist.clopidogrel_ticagrelor && (
+                  <TouchableOpacity style={styles.dateBtn} onPress={() => setShowDatePicker(true)}>
+                    <Ionicons name="calendar" size={16} color="#007AFF" />
+                    <Text style={styles.dateBtnText}>{editClopLastDose ? `Last dose: ${editClopLastDose}` : 'Select last dose date'}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            ))
+          ) : (
+            MEDICATION_OPTIONS.map((m) => (
+              <View key={m.key}>
+                <View style={styles.medRow}>
+                  <View style={[styles.checkbox, medChecklist[m.key] ? styles.cbRed : styles.cbGrey]}>
+                    {medChecklist[m.key] && <Ionicons name="checkmark" size={14} color="#FFF" />}
+                  </View>
+                  <Text style={[styles.medLabel, !medChecklist[m.key] && styles.cbLabelGrey]}>{m.label}</Text>
+                </View>
+                {m.key === 'clopidogrel_ticagrelor' && medChecklist.clopidogrel_ticagrelor && medChecklist.clopidogrel_last_dose && (
+                  <View style={styles.lastDoseRow}>
+                    <Ionicons name="calendar" size={14} color="#FF6B6B" />
+                    <Text style={styles.lastDoseText}>Last dose: {medChecklist.clopidogrel_last_dose}</Text>
+                  </View>
+                )}
+              </View>
+            ))
+          )}
         </View>
 
         {/* Vital Signs */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            <Ionicons name="pulse" size={18} color="#007AFF" />  Vital Signs
-          </Text>
+          <Text style={styles.sectionTitle}><Ionicons name="pulse" size={18} color="#007AFF" />  Vital Signs</Text>
           {editing ? (
             <>
-              <Text style={styles.editLabel}>Blood Pressure</Text>
-              <TextInput style={styles.editInput} value={editBP} onChangeText={setEditBP} placeholder="120/80 mmHg" />
-              <Text style={styles.editLabel}>Heart Rate</Text>
-              <TextInput style={styles.editInput} value={editHR} onChangeText={setEditHR} placeholder="72 bpm" />
-              <Text style={styles.editLabel}>Temperature</Text>
-              <TextInput style={styles.editInput} value={editTemp} onChangeText={setEditTemp} placeholder="98.6°F" />
+              <View style={styles.rowGap}>
+                <View style={{ flex: 1 }}><Text style={styles.editLabel}>BP</Text><TextInput style={styles.editInput} value={editBP} onChangeText={setEditBP} placeholder="120/80" /></View>
+                <View style={{ flex: 1 }}><Text style={styles.editLabel}>HR</Text><TextInput style={styles.editInput} value={editHR} onChangeText={setEditHR} placeholder="72 bpm" /></View>
+              </View>
+              <View style={styles.rowGap}>
+                <View style={{ flex: 1 }}><Text style={styles.editLabel}>Temp</Text><TextInput style={styles.editInput} value={editTemp} onChangeText={setEditTemp} placeholder="98.6°F" /></View>
+                <View style={{ flex: 1 }}><Text style={styles.editLabel}>SaO2</Text><TextInput style={styles.editInput} value={editSao2} onChangeText={setEditSao2} placeholder="98%" /></View>
+              </View>
             </>
           ) : (
             <View style={styles.vitalsRow}>
               <VitalCard icon="heart" label="BP" value={patient.blood_pressure || '--'} color="#FF6B6B" />
               <VitalCard icon="pulse" label="HR" value={patient.heart_rate || '--'} color="#4CAF50" />
               <VitalCard icon="thermometer" label="Temp" value={patient.temperature || '--'} color="#FFA500" />
+              <VitalCard icon="cloud" label="SaO2" value={patient.room_sao2 || '--'} color="#2196F3" />
             </View>
           )}
         </View>
 
         {/* Blood Work */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            <Ionicons name="flask" size={18} color="#007AFF" />  Blood Work
-          </Text>
+          <Text style={styles.sectionTitle}><Ionicons name="flask" size={18} color="#007AFF" />  Blood Work</Text>
           {editing ? (
+            BLOOD_WORK_FIELDS.map((f) => (
+              <View key={f.key}><Text style={styles.editLabel}>{f.label}</Text>
+                <TextInput style={styles.editInput} value={editBloodWork[f.key] || ''} onChangeText={(v) => setEditBloodWork(p => ({ ...p, [f.key]: v }))} placeholder={f.unit} keyboardType="decimal-pad" />
+              </View>
+            ))
+          ) : (
             <>
-              {BLOOD_WORK_FIELDS.map((field) => (
-                <View key={field.key}>
-                  <Text style={styles.editLabel}>{field.label}</Text>
-                  <TextInput
-                    testID={`edit-bloodwork-${field.key}`}
-                    style={styles.editInput}
-                    value={editBloodWork[field.key] || ''}
-                    onChangeText={(val) => updateEditBloodWork(field.key, val)}
-                    placeholder={field.unit}
-                    keyboardType="decimal-pad"
-                  />
+              {BLOOD_WORK_FIELDS.map((f) => (
+                <View key={f.key} style={styles.bwRow}>
+                  <Text style={styles.bwLabel}>{f.label}</Text>
+                  <Text style={[styles.bwValue, !bloodWork[f.key] && styles.bwMissing]}>{bloodWork[f.key] || 'N/R'}</Text>
+                  {bloodWork[f.key] ? <Text style={styles.bwUnit}>{f.unit}</Text> : null}
                 </View>
               ))}
+              {displayGFR > 0 && (
+                <View style={styles.gfrRow}>
+                  <Ionicons name="calculator" size={16} color="#007AFF" />
+                  <Text style={styles.gfrText}>GFR (auto): <Text style={styles.gfrValue}>{displayGFR} mL/min</Text></Text>
+                </View>
+              )}
             </>
-          ) : (
-            <View style={styles.bloodWorkGrid}>
-              {BLOOD_WORK_FIELDS.map((field) => {
-                const val = bloodWork[field.key];
-                return (
-                  <View key={field.key} style={styles.bloodWorkItem}>
-                    <Text style={styles.bloodWorkLabel}>{field.label}</Text>
-                    <Text style={[styles.bloodWorkValue, !val && styles.bloodWorkMissing]}>
-                      {val || 'Not recorded'}
-                    </Text>
-                    {val ? <Text style={styles.bloodWorkUnit}>{field.unit}</Text> : null}
-                  </View>
-                );
-              })}
-            </View>
           )}
         </View>
 
         {/* Surgery Info */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            <Ionicons name="calendar" size={18} color="#007AFF" />  Surgery Information
-          </Text>
+          <Text style={styles.sectionTitle}><Ionicons name="calendar" size={18} color="#007AFF" />  Surgery Info</Text>
           <InfoRow icon="calendar-outline" label="Surgery Date" value={patient.surgery_date || 'Not scheduled'} />
           <InfoRow icon="cut-outline" label="Procedure" value={patient.procedure_type || 'Not specified'} />
           <InfoRow icon="person-outline" label="Surgeon" value={patient.surgeon_name || 'Not assigned'} />
@@ -345,59 +389,52 @@ export default function PatientDetailScreen() {
 
         {/* Notes & Status */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            <Ionicons name="document-text" size={18} color="#007AFF" />  Notes & Status
-          </Text>
+          <Text style={styles.sectionTitle}><Ionicons name="document-text" size={18} color="#007AFF" />  Notes & Status</Text>
           {editing ? (
             <>
               <Text style={styles.editLabel}>Status</Text>
-              <View style={styles.statusPickerRow}>
+              <View style={styles.statusRow}>
                 {['pending', 'cleared', 'completed'].map((s) => (
-                  <TouchableOpacity
-                    key={s}
-                    style={[styles.statusOption, editStatus === s && { backgroundColor: getStatusColor(s) }]}
-                    onPress={() => setEditStatus(s)}
-                  >
-                    <Text style={[styles.statusOptionText, editStatus === s && { color: '#FFF' }]}>
-                      {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </Text>
+                  <TouchableOpacity key={s} style={[styles.statusChip, editStatus === s && { backgroundColor: getStatusColor(s) }]} onPress={() => setEditStatus(s)}>
+                    <Text style={[styles.statusChipText, editStatus === s && { color: '#FFF' }]}>{s.charAt(0).toUpperCase() + s.slice(1)}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
               <Text style={styles.editLabel}>Notes</Text>
-              <TextInput style={[styles.editInput, styles.textArea]} value={editNotes} onChangeText={setEditNotes} placeholder="Additional notes" multiline />
+              <TextInput style={[styles.editInput, { height: 80, textAlignVertical: 'top' }]} value={editNotes} onChangeText={setEditNotes} multiline placeholder="Notes" />
             </>
           ) : (
             <InfoRow icon="document-text-outline" label="Notes" value={patient.notes || 'No notes'} />
           )}
         </View>
 
-        {/* Documents */}
-        {patient.documents && patient.documents.length > 0 && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              <Ionicons name="folder" size={18} color="#007AFF" />  Documents ({patient.documents.length})
-            </Text>
-            {patient.documents.map((doc, index) => (
-              <View key={index} style={styles.docRow}>
-                <Ionicons name="document-outline" size={20} color="#007AFF" />
-                <View style={styles.docInfo}>
-                  <Text style={styles.docName}>{doc.name}</Text>
-                  <Text style={styles.docType}>{doc.type}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Save Button */}
         {editing && (
-          <TouchableOpacity testID="save-patient-btn" style={[styles.saveButton, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
-            <Text style={styles.saveButtonText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
+          <TouchableOpacity testID="save-patient-btn" style={[styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
+            <Text style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save Changes'}</Text>
           </TouchableOpacity>
         )}
-
         <View style={{ height: 40 }} />
+
+        {/* Date Picker Modal */}
+        <Modal visible={showDatePicker} transparent animationType="slide">
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Select Last Dose Date</Text>
+              <ScrollView style={{ maxHeight: 300 }}>
+                {generateDateOptions().map((d) => (
+                  <TouchableOpacity key={d} style={[styles.dateOpt, editClopLastDose === d && styles.dateOptActive]} onPress={() => { setEditClopLastDose(d); setShowDatePicker(false); }}>
+                    <Text style={[styles.dateOptText, editClopLastDose === d && { color: '#FFF', fontWeight: '600' }]}>
+                      {new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              <TouchableOpacity style={styles.modalClose} onPress={() => setShowDatePicker(false)}>
+                <Text style={styles.modalCloseText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -407,10 +444,7 @@ function InfoRow({ icon, label, value }: { icon: any; label: string; value: stri
   return (
     <View style={styles.infoRow}>
       <Ionicons name={icon} size={18} color="#888" />
-      <View style={styles.infoContent}>
-        <Text style={styles.infoLabel}>{label}</Text>
-        <Text style={styles.infoValue}>{value}</Text>
-      </View>
+      <View style={styles.infoContent}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value}</Text></View>
     </View>
   );
 }
@@ -418,9 +452,19 @@ function InfoRow({ icon, label, value }: { icon: any; label: string; value: stri
 function VitalCard({ icon, label, value, color }: { icon: any; label: string; value: string; color: string }) {
   return (
     <View style={styles.vitalCard}>
-      <Ionicons name={icon} size={24} color={color} />
+      <Ionicons name={icon} size={22} color={color} />
       <Text style={styles.vitalValue}>{value}</Text>
       <Text style={styles.vitalLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function MeasureCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <View style={styles.measureCard}>
+      <Text style={styles.measureLabel}>{label}</Text>
+      <Text style={styles.measureValue}>{value}</Text>
+      {sub ? <Text style={styles.measureSub}>{sub}</Text> : null}
     </View>
   );
 }
@@ -442,51 +486,68 @@ const styles = StyleSheet.create({
 
   section: { backgroundColor: '#FFF', margin: 12, marginBottom: 0, borderRadius: 12, padding: 16 },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: '#333', marginBottom: 12 },
-  subSection: { marginTop: 8 },
 
   infoRow: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
   infoContent: { marginLeft: 12, flex: 1 },
   infoLabel: { fontSize: 12, color: '#999', marginBottom: 2 },
   infoValue: { fontSize: 15, color: '#333' },
 
-  // Medical History Checklist
-  conditionRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 10 },
-  conditionTextActive: { fontSize: 15, color: '#333', fontWeight: '600' },
-  conditionTextInactive: { fontSize: 15, color: '#999' },
-  checklistRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  checkbox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: '#CCC', justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  checkboxChecked: { backgroundColor: '#007AFF', borderColor: '#007AFF' },
-  checklistLabel: { fontSize: 16, color: '#333' },
-  editHint: { fontSize: 13, color: '#888', marginBottom: 8 },
+  rowGap: { flexDirection: 'row', gap: 8 },
+  measureCard: { flex: 1, backgroundColor: '#F8F8F8', borderRadius: 10, padding: 12, alignItems: 'center' },
+  measureLabel: { fontSize: 11, color: '#999', fontWeight: '600' },
+  measureValue: { fontSize: 17, fontWeight: '700', color: '#333', marginTop: 4 },
+  measureSub: { fontSize: 10, color: '#999', marginTop: 2 },
 
-  // Blood Work
-  bloodWorkGrid: { gap: 2 },
-  bloodWorkItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  bloodWorkLabel: { flex: 1, fontSize: 14, color: '#666' },
-  bloodWorkValue: { fontSize: 16, fontWeight: '700', color: '#333', marginRight: 4 },
-  bloodWorkMissing: { color: '#CCC', fontWeight: '400', fontStyle: 'italic' },
-  bloodWorkUnit: { fontSize: 12, color: '#999' },
+  // Two-column checklist
+  checklistGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  checklistItem: { flexDirection: 'row', alignItems: 'center', width: '48%', paddingVertical: 7 },
+  checkbox: { width: 22, height: 22, borderRadius: 5, justifyContent: 'center', alignItems: 'center', marginRight: 8 },
+  cbRed: { backgroundColor: '#E53935' },
+  cbGrey: { backgroundColor: '#D5D5D5' },
+  cbLabel: { fontSize: 14, color: '#333', fontWeight: '500' },
+  cbLabelGrey: { color: '#AAA' },
+
+  // Medication
+  medRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
+  medLabel: { fontSize: 15, color: '#333', fontWeight: '500' },
+  dateBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F7FF', padding: 10, borderRadius: 8, marginLeft: 30, marginBottom: 6, gap: 6 },
+  dateBtnText: { fontSize: 13, color: '#007AFF', fontWeight: '500' },
+  lastDoseRow: { flexDirection: 'row', alignItems: 'center', marginLeft: 30, marginBottom: 6, gap: 6 },
+  lastDoseText: { fontSize: 13, color: '#FF6B6B', fontWeight: '600' },
 
   // Vitals
-  vitalsRow: { flexDirection: 'row', justifyContent: 'space-around', marginBottom: 12 },
-  vitalCard: { alignItems: 'center', backgroundColor: '#F8F8F8', borderRadius: 12, padding: 16, width: '30%' },
-  vitalValue: { fontSize: 16, fontWeight: '700', color: '#333', marginTop: 8 },
-  vitalLabel: { fontSize: 12, color: '#999', marginTop: 4 },
+  vitalsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  vitalCard: { alignItems: 'center', backgroundColor: '#F8F8F8', borderRadius: 10, padding: 14, width: '23%' },
+  vitalValue: { fontSize: 15, fontWeight: '700', color: '#333', marginTop: 6 },
+  vitalLabel: { fontSize: 11, color: '#999', marginTop: 2 },
 
-  // Edit mode
-  editLabel: { fontSize: 13, fontWeight: '600', color: '#333', marginTop: 12, marginBottom: 6 },
+  // Blood Work
+  bwRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
+  bwLabel: { flex: 1, fontSize: 14, color: '#666' },
+  bwValue: { fontSize: 16, fontWeight: '700', color: '#333', marginRight: 4 },
+  bwMissing: { color: '#CCC', fontWeight: '400', fontStyle: 'italic' },
+  bwUnit: { fontSize: 12, color: '#999' },
+  gfrRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F0F7FF', padding: 10, borderRadius: 8, marginTop: 10, gap: 6 },
+  gfrText: { fontSize: 14, color: '#333' },
+  gfrValue: { fontWeight: '700', color: '#007AFF' },
+
+  // Edit
+  editLabel: { fontSize: 13, fontWeight: '600', color: '#333', marginTop: 10, marginBottom: 4 },
   editInput: { backgroundColor: '#F5F5F5', borderRadius: 8, padding: 12, fontSize: 15, borderWidth: 1, borderColor: '#E0E0E0' },
-  textArea: { height: 80, textAlignVertical: 'top' },
-  statusPickerRow: { flexDirection: 'row', gap: 8 },
-  statusOption: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#E0E0E0', backgroundColor: '#FFF' },
-  statusOptionText: { fontSize: 14, color: '#666' },
+  statusRow: { flexDirection: 'row', gap: 8 },
+  statusChip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#E0E0E0' },
+  statusChipText: { fontSize: 14, color: '#666' },
 
-  // Documents
-  docRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F0F0F0' },
-  docInfo: { marginLeft: 12, flex: 1 },
-  docName: { fontSize: 15, color: '#333' },
-  docType: { fontSize: 12, color: '#999' },
+  saveBtn: { backgroundColor: '#007AFF', margin: 12, borderRadius: 12, padding: 16, alignItems: 'center' },
+  saveBtnText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
 
-  saveButton: { backgroundColor: '#007AFF', margin: 12, borderRadius: 12, padding: 16, alignItems: 'center' },
-  saveButtonText: { color: '#FFF', fontSize: 16, fontWeight: '600' },
+  // Modal
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#FFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: '60%' },
+  modalTitle: { fontSize: 18, fontWeight: '700', color: '#333', marginBottom: 16, textAlign: 'center' },
+  dateOpt: { paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#F0F0F0', borderRadius: 8 },
+  dateOptActive: { backgroundColor: '#007AFF' },
+  dateOptText: { fontSize: 16, color: '#333' },
+  modalClose: { marginTop: 12, padding: 14, alignItems: 'center', backgroundColor: '#F5F5F5', borderRadius: 12 },
+  modalCloseText: { fontSize: 16, color: '#666', fontWeight: '600' },
 });

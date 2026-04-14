@@ -64,6 +64,13 @@ class MedicalHistoryChecklist(BaseModel):
     rib_fracture: bool = False
     renal_failure: bool = False
 
+class MedicationChecklist(BaseModel):
+    beta_blocker: bool = False
+    ace_inhibitor: bool = False
+    anticoagulation: bool = False
+    clopidogrel_ticagrelor: bool = False
+    clopidogrel_last_dose: Optional[str] = None  # ISO date string
+
 class BloodWork(BaseModel):
     blood_urea: Optional[str] = ""
     serum_creatinine: Optional[str] = ""
@@ -81,18 +88,27 @@ class PatientCreate(BaseModel):
     email: Optional[str] = None
     mrn: str
 
+    # Body measurements
+    height_feet: Optional[int] = None
+    height_inches: Optional[int] = None
+    weight_kg: Optional[float] = None
+    bsa: Optional[float] = None
+    gfr: Optional[float] = None
+
     # Medical History Checklist
     medical_history: MedicalHistoryChecklist = MedicalHistoryChecklist()
     previous_surgeries: Optional[str] = ""
     allergies: Optional[str] = ""
 
-    # Current Medications
+    # Current Medications Checklist
+    medication_checklist: MedicationChecklist = MedicationChecklist()
     medications: List[Medication] = []
 
     # Pre-op Tests
     blood_pressure: Optional[str] = ""
     heart_rate: Optional[str] = ""
     temperature: Optional[str] = ""
+    room_sao2: Optional[str] = ""
     blood_work: BloodWork = BloodWork()
     imaging_notes: Optional[str] = ""
 
@@ -112,13 +128,20 @@ class PatientUpdate(BaseModel):
     contact: Optional[str] = None
     email: Optional[str] = None
     mrn: Optional[str] = None
+    height_feet: Optional[int] = None
+    height_inches: Optional[int] = None
+    weight_kg: Optional[float] = None
+    bsa: Optional[float] = None
+    gfr: Optional[float] = None
     medical_history: Optional[MedicalHistoryChecklist] = None
     previous_surgeries: Optional[str] = None
     allergies: Optional[str] = None
+    medication_checklist: Optional[MedicationChecklist] = None
     medications: Optional[List[Medication]] = None
     blood_pressure: Optional[str] = None
     heart_rate: Optional[str] = None
     temperature: Optional[str] = None
+    room_sao2: Optional[str] = None
     blood_work: Optional[BloodWork] = None
     imaging_notes: Optional[str] = None
     surgery_date: Optional[str] = None
@@ -135,13 +158,20 @@ class Patient(BaseModel):
     contact: str
     email: Optional[str] = None
     mrn: str
+    height_feet: Optional[int] = None
+    height_inches: Optional[int] = None
+    weight_kg: Optional[float] = None
+    bsa: Optional[float] = None
+    gfr: Optional[float] = None
     medical_history: MedicalHistoryChecklist = MedicalHistoryChecklist()
     previous_surgeries: str = ""
     allergies: str = ""
+    medication_checklist: MedicationChecklist = MedicationChecklist()
     medications: List[Medication] = []
     blood_pressure: str = ""
     heart_rate: str = ""
     temperature: str = ""
+    room_sao2: str = ""
     blood_work: BloodWork = BloodWork()
     imaging_notes: str = ""
     surgery_date: Optional[str] = None
