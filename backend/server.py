@@ -55,10 +55,22 @@ class Medication(BaseModel):
     dosage: str
     frequency: str
 
-class PreOpTest(BaseModel):
-    test_name: str
-    result: str
-    date: datetime
+class MedicalHistoryChecklist(BaseModel):
+    hypertension: bool = False
+    diabetes: bool = False
+    smoking: bool = False
+    stroke: bool = False
+    pci: bool = False
+    rib_fracture: bool = False
+    renal_failure: bool = False
+
+class BloodWork(BaseModel):
+    blood_urea: Optional[str] = ""
+    serum_creatinine: Optional[str] = ""
+    hb: Optional[str] = ""
+    hba1c: Optional[str] = ""
+    homocysteine: Optional[str] = ""
+    ldl: Optional[str] = ""
 
 class PatientCreate(BaseModel):
     # Basic Info
@@ -67,30 +79,30 @@ class PatientCreate(BaseModel):
     gender: str
     contact: str
     email: Optional[str] = None
-    mrn: str  # Medical Record Number
-    
-    # Medical History
+    mrn: str
+
+    # Medical History Checklist
+    medical_history: MedicalHistoryChecklist = MedicalHistoryChecklist()
     previous_surgeries: Optional[str] = ""
-    chronic_conditions: Optional[str] = ""
     allergies: Optional[str] = ""
-    
+
     # Current Medications
     medications: List[Medication] = []
-    
+
     # Pre-op Tests
     blood_pressure: Optional[str] = ""
     heart_rate: Optional[str] = ""
     temperature: Optional[str] = ""
-    blood_work_notes: Optional[str] = ""
+    blood_work: BloodWork = BloodWork()
     imaging_notes: Optional[str] = ""
-    
+
     # Surgery Info
     surgery_date: Optional[str] = None
     procedure_type: Optional[str] = ""
     surgeon_name: Optional[str] = ""
-    
+
     # Status
-    status: str = "pending"  # pending, cleared, completed
+    status: str = "pending"
     notes: Optional[str] = ""
 
 class PatientUpdate(BaseModel):
@@ -100,14 +112,14 @@ class PatientUpdate(BaseModel):
     contact: Optional[str] = None
     email: Optional[str] = None
     mrn: Optional[str] = None
+    medical_history: Optional[MedicalHistoryChecklist] = None
     previous_surgeries: Optional[str] = None
-    chronic_conditions: Optional[str] = None
     allergies: Optional[str] = None
     medications: Optional[List[Medication]] = None
     blood_pressure: Optional[str] = None
     heart_rate: Optional[str] = None
     temperature: Optional[str] = None
-    blood_work_notes: Optional[str] = None
+    blood_work: Optional[BloodWork] = None
     imaging_notes: Optional[str] = None
     surgery_date: Optional[str] = None
     procedure_type: Optional[str] = None
@@ -123,14 +135,14 @@ class Patient(BaseModel):
     contact: str
     email: Optional[str] = None
     mrn: str
+    medical_history: MedicalHistoryChecklist = MedicalHistoryChecklist()
     previous_surgeries: str = ""
-    chronic_conditions: str = ""
     allergies: str = ""
     medications: List[Medication] = []
     blood_pressure: str = ""
     heart_rate: str = ""
     temperature: str = ""
-    blood_work_notes: str = ""
+    blood_work: BloodWork = BloodWork()
     imaging_notes: str = ""
     surgery_date: Optional[str] = None
     procedure_type: str = ""
