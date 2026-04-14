@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,11 +9,13 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 
 const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const SYNC_INTERVAL = 10000; // 10 seconds
 
 interface Patient {
   id: string;
@@ -34,12 +36,29 @@ export default function PatientListScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [lastSync, setLastSync] = useState<Date>(new Date());
+  const intervalRef = useRef<any>(null);
 
+  // Auto-sync: poll every 10 seconds for team data sync
   useFocusEffect(
     useCallback(() => {
       fetchPatients();
+      intervalRef.current = setInterval(() => {
+        fetchPatientsSilent();
+      }, SYNC_INTERVAL);
+      return () => {
+        if (intervalRef.current) clearInterval(intervalRef.current);
+      };
     }, [])
   );
+
+  // Also refresh when app comes to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') fetchPatientsSilent();
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     filterPatients();
@@ -50,12 +69,24 @@ export default function PatientListScreen() {
       const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients`);
       const data = await response.json();
       setPatients(data);
+      setLastSync(new Date());
     } catch (error) {
       console.error('Error fetching patients:', error);
       Alert.alert('Error', 'Failed to load patients');
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const fetchPatientsSilent = async () => {
+    try {
+      const response = await fetch(`${EXPO_PUBLIC_BACKEND_URL}/api/patients`);
+      const data = await response.json();
+      setPatients(data);
+      setLastSync(new Date());
+    } catch (error) {
+      // Silent fail for background sync
     }
   };
 
@@ -147,6 +178,11 @@ export default function PatientListScreen() {
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
+      </View>
+
+      <View style={styles.syncBar}>
+        <Ionicons name="sync" size={14} color="#4CAF50" />
+        <Text style={styles.syncText}>Live sync  Last: {lastSync.toLocaleTimeString()}</Text>
       </View>
 
       <View style={styles.filterContainer}>
@@ -310,5 +346,17 @@ const styles = StyleSheet.create({
     right: 16,
     top: '50%',
     marginTop: -10,
+  },
+  syncBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  syncText: {
+    fontSize: 11,
+    color: '#4CAF50',
+    fontWeight: '500',
   },
 });

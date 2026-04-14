@@ -43,6 +43,11 @@ function genDates() {
   for (let i = 0; i < 30; i++) { const x = new Date(t); x.setDate(t.getDate() - i); d.push(x.toISOString().split('T')[0]); }
   return d;
 }
+function genFutureDates() {
+  const d = []; const t = new Date();
+  for (let i = 0; i <= 90; i++) { const x = new Date(t); x.setDate(t.getDate() + i); d.push(x.toISOString().split('T')[0]); }
+  return d;
+}
 
 export default function AddPatientScreen() {
   const [loading, setLoading] = useState(false);
@@ -58,6 +63,7 @@ export default function AddPatientScreen() {
   const [bw, setBw] = useState<Record<string, string>>({ blood_urea: '', serum_creatinine: '', hb: '', hba1c: '', homocysteine: '', ldl: '' });
   const [inv, setInv] = useState<Record<string, any>>({ echocardiogram: false, echo_ef: null, mr: false, cxr: false, ct_scan: false, pft: false });
   const [showEfPicker, setShowEfPicker] = useState(false);
+  const [showSurgDatePk, setShowSurgDatePk] = useState(false);
   const [procDesc, setProcDesc] = useState(''); const [valveChoice, setValveChoice] = useState(''); const [robotics, setRobotics] = useState(false);
   const [surgDate, setSurgDate] = useState(''); const [surgeonName, setSurgeonName] = useState(''); const [notes, setNotes] = useState('');
 
@@ -222,10 +228,14 @@ export default function AddPatientScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Surgery Info */}
+        {/* Surgery Schedule */}
         <View style={s.sec}>
           <Text style={s.secT}><Ionicons name="calendar" size={18} color="#007AFF" />  Surgery Schedule</Text>
-          <Text style={s.lbl}>Surgery Date</Text><TextInput style={s.inp} value={surgDate} onChangeText={setSurgDate} placeholder="YYYY-MM-DD" />
+          <Text style={s.lbl}>Surgery Date</Text>
+          <TouchableOpacity testID="surg-date-picker" style={s.dateBtn} onPress={()=>setShowSurgDatePk(true)}>
+            <Ionicons name="calendar" size={18} color="#007AFF" />
+            <Text style={s.dateBtnT}>{surgDate?new Date(surgDate+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}):'Select surgery date'}</Text>
+          </TouchableOpacity>
           <Text style={s.lbl}>Surgeon Name</Text><TextInput style={s.inp} value={surgeonName} onChangeText={setSurgeonName} placeholder="Dr. Name" />
           <Text style={s.lbl}>Notes</Text><TextInput style={[s.inp,s.ta]} value={notes} onChangeText={setNotes} placeholder="Additional notes" multiline />
         </View>
@@ -257,6 +267,19 @@ export default function AddPatientScreen() {
               </TouchableOpacity>
             ))}
             <TouchableOpacity style={s.mClose} onPress={()=>setShowEfPicker(false)}><Text style={s.mCloseT}>Cancel</Text></TouchableOpacity>
+          </View></View>
+        </Modal>
+
+        {/* Surgery Date Picker Modal */}
+        <Modal visible={showSurgDatePk} transparent animationType="slide">
+          <View style={s.mo}><View style={s.mc}>
+            <Text style={s.mt}>Select Surgery Date</Text>
+            <ScrollView style={{maxHeight:350}}>{genFutureDates().map(d=>(
+              <TouchableOpacity key={d} style={[s.dOpt, surgDate===d&&s.dOptOn]} onPress={()=>{setSurgDate(d);setShowSurgDatePk(false);}}>
+                <Text style={[s.dOptT, surgDate===d&&{color:'#FFF',fontWeight:'600'}]}>{new Date(d+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</Text>
+              </TouchableOpacity>
+            ))}</ScrollView>
+            <TouchableOpacity style={s.mClose} onPress={()=>setShowSurgDatePk(false)}><Text style={s.mCloseT}>Cancel</Text></TouchableOpacity>
           </View></View>
         </Modal>
       </ScrollView>

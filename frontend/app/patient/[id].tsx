@@ -33,6 +33,7 @@ function calcGFR(age: number, wt: number, cr: number, f: boolean) { if(!age||!wt
 function calcBSA(cm: number, kg: number) { if(!cm||!kg)return 0; return Math.round(0.007184*Math.pow(cm,0.725)*Math.pow(kg,0.425)*100)/100; }
 function ftCm(ft: number, inch: number) { return (ft*12+inch)*2.54; }
 function genDates() { const d=[]; const t=new Date(); for(let i=0;i<30;i++){const x=new Date(t);x.setDate(t.getDate()-i);d.push(x.toISOString().split('T')[0]);} return d; }
+function genFutureDates() { const d=[]; const t=new Date(); for(let i=0;i<=90;i++){const x=new Date(t);x.setDate(t.getDate()+i);d.push(x.toISOString().split('T')[0]);} return d; }
 
 export default function PatientDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,6 +50,7 @@ export default function PatientDetailScreen() {
   const [eHtFt, setEHtFt] = useState(''); const [eHtIn, setEHtIn] = useState(''); const [eWt, setEWt] = useState('');
   const [eInv, setEInv] = useState<any>({}); const [eProc, setEProc] = useState(''); const [eValve, setEValve] = useState(''); const [eRobot, setERobot] = useState(false);
   const [showDatePk, setShowDatePk] = useState(false); const [showEfPk, setShowEfPk] = useState(false);
+  const [showSurgDatePk, setShowSurgDatePk] = useState(false); const [eSurgDate, setESurgDate] = useState('');
 
   useEffect(() => { fetchPt(); }, [id]);
 
@@ -64,6 +66,7 @@ export default function PatientDetailScreen() {
       setEHtFt(d.height_feet?String(d.height_feet):''); setEHtIn(d.height_inches?String(d.height_inches):''); setEWt(d.weight_kg?String(d.weight_kg):'');
       setEInv(d.investigations||{}); setEProc(d.procedure_planned?.procedure_description||d.procedure_type||'');
       setEValve(d.procedure_planned?.valve_choice||''); setERobot(d.procedure_planned?.robotics||false);
+      setESurgDate(d.surgery_date||'');
     } catch { Alert.alert('Error','Failed to load'); router.back(); } finally { setLoading(false); }
   };
 
@@ -83,6 +86,7 @@ export default function PatientDetailScreen() {
           investigations:eInv,
           procedure_planned:{procedure_description:eProc, valve_choice:eValve, robotics:eRobot},
           procedure_type:eProc,
+          surgery_date:eSurgDate||null,
         }),
       });
       if (!r.ok) throw new Error();
@@ -261,7 +265,17 @@ export default function PatientDetailScreen() {
 
         {/* Surgery Schedule */}
         <View style={st.sec}><Text style={st.secT}><Ionicons name="calendar" size={16} color="#007AFF"/>  Surgery Schedule</Text>
-          <IRow icon="calendar-outline" l="Date" v={pt.surgery_date||'Not scheduled'}/>
+          {editing?(
+            <>
+              <Text style={st.eLbl}>Surgery Date</Text>
+              <TouchableOpacity testID="edit-surg-date" style={st.dateBtn} onPress={()=>setShowSurgDatePk(true)}>
+                <Ionicons name="calendar" size={16} color="#007AFF"/>
+                <Text style={st.dateBtnT}>{eSurgDate?new Date(eSurgDate+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}):'Select surgery date'}</Text>
+              </TouchableOpacity>
+            </>
+          ):(
+            <IRow icon="calendar-outline" l="Date" v={pt.surgery_date?new Date(pt.surgery_date+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}):'Not scheduled'}/>
+          )}
           <IRow icon="person-outline" l="Surgeon" v={pt.surgeon_name||'Not assigned'}/>
         </View>
 
@@ -293,6 +307,16 @@ export default function PatientDetailScreen() {
             {EF_VALS.map(v=>(<TouchableOpacity key={v} style={[st.dOpt,eInv.echo_ef===v&&st.dOptOn]} onPress={()=>{setEInv((p:any)=>({...p,echo_ef:v}));setShowEfPk(false);}}>
               <Text style={[{fontSize:20,fontWeight:'600',color:'#333',textAlign:'center'},eInv.echo_ef===v&&{color:'#FFF'}]}>{v}%</Text></TouchableOpacity>))}
             <TouchableOpacity style={st.mCl} onPress={()=>setShowEfPk(false)}><Text style={st.mClT}>Cancel</Text></TouchableOpacity>
+          </View></View>
+        </Modal>
+        {/* Surgery Date Picker */}
+        <Modal visible={showSurgDatePk} transparent animationType="slide">
+          <View style={st.mo}><View style={st.mc}><Text style={st.mtitle}>Select Surgery Date</Text>
+            <ScrollView style={{maxHeight:350}}>{genFutureDates().map(d=>(
+              <TouchableOpacity key={d} style={[st.dOpt,eSurgDate===d&&st.dOptOn]} onPress={()=>{setESurgDate(d);setShowSurgDatePk(false);}}>
+                <Text style={[st.dOptT,eSurgDate===d&&{color:'#FFF',fontWeight:'600'}]}>{new Date(d+'T00:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</Text>
+              </TouchableOpacity>))}</ScrollView>
+            <TouchableOpacity style={st.mCl} onPress={()=>setShowSurgDatePk(false)}><Text style={st.mClT}>Cancel</Text></TouchableOpacity>
           </View></View>
         </Modal>
       </ScrollView>
