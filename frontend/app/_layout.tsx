@@ -1,10 +1,11 @@
 import * as React from 'react';
 import { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, Platform } from 'react-native';
 import { Slot, useRouter, useSegments } from 'expo-router';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { NotifProvider, useNotif } from '../src/context/NotifContext';
 import { Ionicons } from '@expo/vector-icons';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 function ToastBanner() {
   const { latestToast, dismissToast } = useNotif();
@@ -80,6 +81,7 @@ export default function RootLayout() {
     <AuthProvider>
       <NotifProvider>
         <RootLayoutNav />
+        {Platform.OS === 'web' && <SpeedInsights />}
       </NotifProvider>
     </AuthProvider>
   );
